@@ -1,0 +1,96 @@
+"""Application configuration.
+
+All secrets and environment-specific values are read from environment
+variables (via a root ``.env`` file).  Nothing is hard-coded.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Project root is three levels up from this file: backend/app/core/config.py
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+# Load .env from project root first, then backend/.env for local overrides.
+load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(PROJECT_ROOT / "backend" / ".env", override=True)
+
+
+class Settings:
+    """Central, environment-driven settings object."""
+
+    def __init__(self) -> None:
+        self.env: str = os.getenv("ENV", "development")
+        self.secret_key: str = os.getenv("SECRET_KEY", "dev-only-insecure-key")
+        self.jwt_algorithm: str = "HS256"
+        self.access_token_expire_minutes: int = int(
+            os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440")
+        )
+
+        # SQLite is the zero-setup default; PostgreSQL is fully supported
+        # through the same SQLAlchemy models (see docker-compose.yml).
+        self.database_url: str = os.getenv(
+            "DATABASE_URL", "sqlite:///./jobagent.db"
+        )
+
+        self.cors_origins: list[str] = [
+            o.strip()
+            for o in os.getenv(
+                "CORS_ORIGINS", "http://localhost:5173,http://localhost:4173"
+            ).split(",")
+            if o.strip()
+        ]
+
+        self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+        self.allowed_resume_extensions: tuple[str, ...] = tuple(
+            e.strip().lower()
+            for e in os.getenv("ALLOWED_RESUME_EXTENSIONS", ".pdf,.docx").split(",")
+            if e.strip()
+        )
+        self.upload_dir: Path = (
+            PROJECT_ROOT / "backend" / "storage" / "uploads"
+        )
+
+        # Generative AI (optional).  Empty key => labeled demo/fallback mode.
+        self.llm_api_key: str = os.getenv("LLM_API_KEY", "").strip()
+        self.llm_base_url: str = os.getenv(
+            "LLM_BASE_URL", "https://api.openai.com/v1"
+        ).rstrip("/")
+        self.llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
+
+        # Sentence-transformers semantic embeddings are optional; the engine
+        # falls back to pure TF-IDF when unavailable or disabled.
+        self.enable_sentence_transformers: bool = os.getenv(
+            "ENABLE_SENTENCE_TRANSFORMERS", "false"
+        ).lower() in {"1", "true", "yes"}
+
+        # Seed admin credentials
+        self.admin_email: str = os.getenv("ADMIN_EMAIL", "admin@example.com")
+        self.admin_password: str = os.getenv("ADMIN_PASSWORD", "Admin@12345")
+
+        # Matching weights (must sum to 1.0 - validated in the matcher).
+        self.matching_weights: dict[str, float] = {
+            "technical_skills": 0.40,
+            "education": 0.15,
+            "experience": 0.15,
+            "projects": 0.10,
+            "role_relevance": 0.10,
+            "location_preferences": 0.10,
+        }
+
+
+    @property
+    def llm_enabled(self) -> bool:
+        """True when a real LLM API key is configured."""
+        return bool(self.llm_api_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
