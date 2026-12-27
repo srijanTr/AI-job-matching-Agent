@@ -82,6 +82,46 @@ ROLE_CATEGORY_HINTS = {
     "frontend": ["technical", "fundamentals", "hr"],
 }
 
+# --- Multiple-choice questions (options + correct index) -------------------
+MCQ_BANK: list[dict] = [
+    {"question": "Which data structure follows the First-In-First-Out (FIFO) principle?",
+     "options": ["Stack", "Queue", "Binary Tree", "Hash Map"], "answer_index": 1,
+     "category": "fundamentals",
+     "explanation": "Queues process elements in the order they were added (FIFO); stacks are LIFO."},
+    {"question": "What is the time complexity of looking up a key in a hash map (average case)?",
+     "options": ["O(n)", "O(log n)", "O(1)", "O(n log n)"], "answer_index": 2,
+     "category": "fundamentals",
+     "explanation": "Hash maps use a hash function to locate buckets directly, giving average O(1) lookup."},
+    {"question": "Which SQL clause is used to filter groups returned by GROUP BY?",
+     "options": ["WHERE", "HAVING", "ORDER BY", "LIMIT"], "answer_index": 1,
+     "category": "database",
+     "explanation": "WHERE filters rows before grouping; HAVING filters groups after aggregation."},
+    {"question": "In REST, which HTTP method should be idempotent and used to update a resource completely?",
+     "options": ["POST", "PUT", "PATCH semantics aside: GET", "HEAD"], "answer_index": 1,
+     "category": "fundamentals",
+     "explanation": "PUT is idempotent: repeating the same request yields the same server state."},
+    {"question": "Which Python object is immutable and can be used as a dictionary key?",
+     "options": ["list", "dict", "tuple", "set"], "answer_index": 2,
+     "category": "technical",
+     "explanation": "Tuples are immutable and hashable (when containing hashables), so they can be dict keys."},
+    {"question": "What does ACID 'I' stand for in database transactions?",
+     "options": ["Integrity", "Isolation", "Indexing", "Inheritance"], "answer_index": 1,
+     "category": "database",
+     "explanation": "Isolation means concurrent transactions do not interfere with each other."},
+    {"question": "Which tool is primarily used for TF-IDF vectorization in Python?",
+     "options": ["pandas", "scikit-learn", "matplotlib", "requests"], "answer_index": 1,
+     "category": "technical",
+     "explanation": "scikit-learn's TfidfVectorizer builds TF-IDF matrices from text corpora."},
+]
+
+
+def pick_mcqs(count: int = 5, seed: int | None = None) -> list[dict]:
+    """Select multiple-choice questions from the bank."""
+    rng = random.Random(seed)
+    pool = list(MCQ_BANK)
+    rng.shuffle(pool)
+    return pool[:count]
+
 
 def _hint_categories(role: str) -> list[str]:
     role_lower = (role or "").lower()

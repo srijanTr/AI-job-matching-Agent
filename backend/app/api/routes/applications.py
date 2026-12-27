@@ -9,6 +9,7 @@ from app.database.session import get_db
 from app.models.tracker import APPLICATION_STATUSES, Application
 from app.models.user import User
 from app.schemas.job import ApplicationCreate, ApplicationOut, ApplicationUpdate
+from app.services import notification_service
 
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
@@ -19,6 +20,9 @@ def list_applications(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Lazily generate follow-up reminder notifications for due dates.
+    notification_service.notify_due_reminders(db, current_user)
+
     query = db.query(Application).filter(Application.user_id == current_user.id)
     if status:
         if status not in APPLICATION_STATUSES:

@@ -1,15 +1,17 @@
 """Job discovery routes: list, search, detail, recommendations, save, similar."""
 from __future__ import annotations
 
+import datetime as dt
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.orchestrator import get_orchestrator
 from app.core.deps import get_current_user, Pagination
 from app.database.session import get_db
-from app.models.job import Job, SavedJob
+from app.models.job import Job, JobView, SavedJob
 from app.models.user import User
-from app.services import job_service, matching_service
+from app.services import job_service, matching_service, notification_service
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -80,12 +82,59 @@ def recommendations(
 ):
     """Personalized ranked recommendations from the real matching engine."""
     results = matching_service.rank_all_jobs(db, current_user, resume_id, top_n)
+
+    # Notify about strong new matches (de-duplicated per user/job).
+    notification_service.notify_new_matches(db, current_user, results)
+
     saved_ids = job_service.get_saved_job_ids(db, current_user.id)
     for r in results:
         job = db.query(Job).options(joinedload(Job.company), joinedload(Job.skills)) \
                      .filter(Job.id == r["job_id"]).first()
         r["job"] = job_service.job_to_out(job, saved_ids) if job else None
     return {"recommendations": results}
+
+
+@router.get("/recent")
+def recent_jobs(
+    limit: int = Query(6, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Jobs the user viewed most recently (persisted per user)."""
+    rows = (
+        db.query(JobView)
+        .options(joinedload(JobView.job).joinedload(Job.company), joinedload(JobView.job).joinedload(Job.skills))
+        .filter(JobView.user_id == current_user.id)
+        .order_by(JobView.viewed_at.desc())
+        .limit(limit)
+        .all()
+    )
+    saved_ids = job_service.get_saved_job_ids(db, current_user.id)
+    return [
+        {**job_service.job_to_out(row.job, saved_ids), "viewed_at": row.viewed_at}
+        for row in rows if row.job
+    ]
+
+
+@router.post("/{job_id}/view", status_code=201)
+def record_job_view(
+    job_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Record (or refresh) a view of this job for the recently-viewed list."""
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    view = db.query(JobView).filter(
+        JobView.user_id == current_user.id, JobView.job_id == job_id
+    ).first()
+    if view:
+        view.viewed_at = dt.datetime.now(dt.timezone.utc)
+    else:
+        db.add(JobView(user_id=current_user.id, job_id=job_id))
+    db.commit()
+    return {"message": "View recorded."}
 
 
 @router.get("/{job_id}")

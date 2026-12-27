@@ -116,6 +116,26 @@ class JobMatch(Base):
     job = relationship("Job", back_populates="matches")
 
 
+class JobView(Base):
+    """Recently-viewed job tracking (one row per user/job, timestamp updated)."""
+
+    __tablename__ = "job_views"
+    __table_args__ = (UniqueConstraint("user_id", "job_id", name="uq_user_job_view"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    job_id: Mapped[int] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    viewed_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    job = relationship("Job")
+
+
 class SavedJob(Base):
     __tablename__ = "saved_jobs"
     __table_args__ = (UniqueConstraint("user_id", "job_id", name="uq_user_saved_job"),)

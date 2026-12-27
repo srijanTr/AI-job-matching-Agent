@@ -19,6 +19,8 @@ import Interview from './pages/Interview';
 import Applications from './pages/Applications';
 import Analytics from './pages/Analytics';
 import AdminDashboard from './pages/AdminDashboard';
+import Notifications from './pages/Notifications';
+import Settings from './pages/Settings';
 
 function Protected({ children }) {
   const { isAuthenticated } = useAuth();
@@ -44,6 +46,8 @@ export default function App() {
         <Route path="/interview" element={<Interview />} />
         <Route path="/applications" element={<Applications />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/admin" element={<AdminDashboard />} />
       </Route>
 

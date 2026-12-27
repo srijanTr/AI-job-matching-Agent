@@ -1,15 +1,23 @@
 """User profile routes."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.deps import get_current_user
 from app.database.session import get_db
 from app.models.user import User, UserProfile
 from app.schemas.user import ProfileOut, ProfileUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_PICTURE_BYTES = 2 * 1024 * 1024  # 2 MB
 
 
 def _profile_out(user: User) -> ProfileOut:
@@ -77,6 +85,73 @@ def update_profile(
     return _profile_out(user)
 
 
+@router.post("/profile-picture", status_code=status.HTTP_201_CREATED)
+async def upload_profile_picture(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Upload a profile picture (jpg/png/webp, max 2 MB)."""
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported image type '{suffix}'. Allowed: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}",
+        )
+
+    profile_dir = settings.upload_dir / "profiles"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    stored = profile_dir / f"user{current_user.id}_{uuid.uuid4().hex}{suffix}"
+
+    size = 0
+    with open(stored, "wb") as out:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_PICTURE_BYTES:
+                out.close()
+                stored.unlink(missing_ok=True)
+                raise HTTPException(status_code=413, detail="Image exceeds the 2 MB limit.")
+            out.write(chunk)
+    if size == 0:
+        stored.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Uploaded image is empty.")
+
+    user = db.get(User, current_user.id)
+    old_picture = user.profile_picture
+    user.profile_picture = str(stored)
+    db.commit()
+
+    # Remove the previous picture only after the new one is safely stored.
+    if old_picture and old_picture != str(stored):
+        Path(old_picture).unlink(missing_ok=True)
+    return {"message": "Profile picture updated.", "has_picture": True}
+
+
+@router.get("/profile-picture")
+def get_profile_picture(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Serve the user's profile picture (authenticated - never public)."""
+    user = db.get(User, current_user.id)
+    if not user.profile_picture or not Path(user.profile_picture).exists():
+        raise HTTPException(status_code=404, detail="No profile picture set.")
+    return FileResponse(user.profile_picture)
+
+
+@router.delete("/profile-picture")
+def delete_profile_picture(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.get(User, current_user.id)
+    if user.profile_picture:
+        Path(user.profile_picture).unlink(missing_ok=True)
+        user.profile_picture = None
+        db.commit()
+    return {"message": "Profile picture removed.", "has_picture": False}
+
+
 @router.delete("/account", status_code=200)
 def delete_account(
     current_user: User = Depends(get_current_user),
@@ -84,6 +159,8 @@ def delete_account(
 ):
     """Delete the user's account and all associated data (cascade)."""
     user = db.get(User, current_user.id)
+    if user.profile_picture:
+        Path(user.profile_picture).unlink(missing_ok=True)
     db.delete(user)  # relationships cascade to profile, resumes, matches, etc.
     db.commit()
     return {"message": "Account and all associated data deleted."}

@@ -59,3 +59,28 @@ class ProgressUpdate(BaseModel):
     skill_gap_id: int
     skill: str
     status: str = Field(pattern="^(not_started|in_progress|completed)$")
+
+
+class MockAnswer(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    sample_answer: str = Field(default="", max_length=4000)
+    category: str = Field(default="technical", max_length=30)
+    user_answer: str = Field(min_length=1, max_length=8000)
+
+
+class MockSubmitRequest(BaseModel):
+    """Complete a mock interview: all questions answered at once."""
+
+    role: str = Field(default="", max_length=255)
+    answers: list[MockAnswer] = Field(min_length=1, max_length=20)
+
+
+class SummaryRequest(BaseModel):
+    resume_id: int | None = None
+    extra_context: str = Field(default="", max_length=2000)
+
+
+class ImproveBulletRequest(BaseModel):
+    bullet: str = Field(min_length=1, max_length=2000)
+    resume_id: int | None = None
+    job_id: int | None = None

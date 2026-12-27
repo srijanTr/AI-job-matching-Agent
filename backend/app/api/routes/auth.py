@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.core.security import (
     create_access_token, hash_password, password_strength_issues, verify_password,
 )
@@ -17,7 +18,11 @@ from app.schemas.auth import (
     ResetPasswordRequest, TokenResponse, UserOut,
 )
 
-router = APIRouter(prefix="/api/auth", tags=["auth"])
+# Rate limiting guards credential-stuffing / brute-force attempts.
+router = APIRouter(
+    prefix="/api/auth", tags=["auth"],
+    dependencies=[Depends(enforce_auth_rate_limit)],
+)
 
 # In-memory store for password-reset tokens (dev/demo flow).  In production
 # this would be a hashed, emailed, single-use token with TTL.

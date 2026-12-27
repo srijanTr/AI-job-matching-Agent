@@ -1,6 +1,7 @@
 /** Candidate profile editor - supports freshers and experienced hires. */
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../services/api';
+import ProfilePictureUploader from '../components/ProfilePictureUploader';
 
 const EMPTY = {
   full_name: '', phone: '', degree: '', college: '', graduation_year: '',
@@ -84,6 +85,10 @@ export default function Profile() {
         <p className="text-sm text-slate-500">
           This data powers your job matches, skill-gap analysis and the career assistant.
         </p>
+      </div>
+
+      <div className="card">
+        <ProfilePictureUploader />
       </div>
 
       <form onSubmit={save} className="card space-y-4">

@@ -10,6 +10,7 @@ from app.database.session import get_db
 from app.models.job import Job, JobMatch
 from app.models.user import User
 from app.services import job_service, matching_service
+from app.services import notification_service
 
 router = APIRouter(prefix="/api/matching", tags=["matching"])
 
@@ -35,6 +36,9 @@ def analyze_match(
     result["job_id"] = job.id
     result["job_title"] = job.title
     result["company_name"] = job.company.name if job.company else ""
+
+    # Generate a de-duplicated in-app notification for strong matches.
+    notification_service.notify_new_matches(db, current_user, [result])
     return result
 
 

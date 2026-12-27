@@ -1,13 +1,14 @@
 /**
  * Application shell: sidebar + top navigation, responsive for mobile.
  */
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, Bot, Briefcase, ClipboardList, FileSearch, LayoutDashboard,
-  LogOut, Menu, MessageSquare, Shield, Target, User, X, GraduationCap,
+  BarChart3, Bell, Bot, Briefcase, ClipboardList, FileSearch, LayoutDashboard,
+  LogOut, Menu, MessageSquare, Settings, Shield, Target, User, X, GraduationCap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -20,12 +21,25 @@ const NAV_ITEMS = [
   { to: '/interview', label: 'Interview Prep', icon: MessageSquare },
   { to: '/applications', label: 'Applications', icon: ClipboardList },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/notifications', label: 'Notifications', icon: Bell },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function DashboardLayout() {
   const { role, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  // Refresh the unread badge whenever the user navigates.
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/notifications', { params: { unread_only: true } })
+      .then(({ data }) => { if (!cancelled) setUnread(data.length); })
+      .catch(() => { /* badge is non-critical */ });
+    return () => { cancelled = true; };
+  }, [location.pathname]);
 
   const items = [...NAV_ITEMS];
   if (role === 'admin') items.push({ to: '/admin', label: 'Admin', icon: Shield });
@@ -98,6 +112,18 @@ export default function DashboardLayout() {
           AI-powered career intelligence
         </p>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => navigate('/notifications')}
+            className="relative rounded-lg p-2 transition hover:bg-slate-100"
+            title="Notifications"
+          >
+            <Bell size={18} className="text-slate-500" />
+            {unread > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </button>
           <span className="badge bg-brand-50 text-brand-700 capitalize">{role}</span>
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-500/10 text-accent-600">
             <User size={16} />
