@@ -1,7 +1,7 @@
 /** Kanban-style job application tracker. */
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Plus, Trash2 } from 'lucide-react';
-import api, { errorMessage } from '../services/api';
+import api, { errorMessage, today } from '../services/api';
 
 const COLUMNS = [
   { key: 'saved', label: 'Saved', color: 'bg-slate-100 text-slate-600' },
@@ -21,7 +21,7 @@ export default function Applications() {
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
-    api.get('/applications').then(({ data }) => setApplications(data)).catch((err) => setError(errorMessage(err)));
+    api.get('/applications').then(({ data }) => { setApplications(data); setError(''); }).catch((err) => setError(errorMessage(err)));
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -33,7 +33,7 @@ export default function Applications() {
       await api.post('/applications', {
         ...form,
         follow_up_date: form.follow_up_date || null,
-        applied_date: form.status !== 'saved' ? new Date().toISOString().slice(0, 10) : null,
+        applied_date: form.status !== 'saved' ? today() : null,
       });
       setForm(EMPTY_FORM);
       setShowForm(false);
@@ -55,7 +55,8 @@ export default function Applications() {
     }
   };
 
-  const remove = async (id) => {
+  const remove = async ({ id, job_title: title }) => {
+    if (!window.confirm(`Delete "${title}" from your tracker?`)) return;
     try {
       await api.delete(`/applications/${id}`);
       load();
@@ -64,12 +65,10 @@ export default function Applications() {
     }
   };
 
-  const dueSoon = (dateStr) => {
-    if (!dateStr) return false;
-    const due = new Date(dateStr);
-    const today = new Date();
-    const diff = (due - today) / 86400000;
-    return diff >= 0 && diff <= 3;
+  const needsFollowUp = ({ status, follow_up_date: dateStr }) => {
+    if (['offer', 'rejected'].includes(status)) return false;
+    // Overdue ones stay highlighted; both dates are plain calendar days.
+    return (new Date(dateStr) - new Date(today())) / 86400000 <= 3;
   };
 
   return (
@@ -118,19 +117,22 @@ export default function Applications() {
                     <p className="text-sm font-semibold">{app.job_title}</p>
                     <p className="text-xs text-slate-500">{app.company_name}</p>
                     {app.follow_up_date && (
-                      <p className={`mt-1 flex items-center gap-1 text-xs ${dueSoon(app.follow_up_date) ? 'font-semibold text-red-500' : 'text-slate-400'}`}>
+                      <p className={`mt-1 flex items-center gap-1 text-xs ${needsFollowUp(app) ? 'font-semibold text-red-500' : 'text-slate-400'}`}>
                         <CalendarClock size={12} /> Follow up {app.follow_up_date}
                       </p>
                     )}
                     {app.notes && <p className="mt-1 text-xs text-slate-500">{app.notes}</p>}
                     <div className="mt-2 flex items-center justify-between">
                       <div className="flex gap-1">
-                        <button className="rounded bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200"
+                        <button className="rounded bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200 disabled:opacity-40"
+                                disabled={col.key === COLUMNS[0].key}
                                 onClick={() => move(app, -1)} title="Move left">&larr;</button>
-                        <button className="rounded bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200"
+                        <button className="rounded bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200 disabled:opacity-40"
+                                disabled={col.key === COLUMNS.at(-1).key}
                                 onClick={() => move(app, 1)} title="Move right">&rarr;</button>
                       </div>
-                      <button className="text-red-400 hover:text-red-600" onClick={() => remove(app.id)}>
+                      <button className="text-red-400 hover:text-red-600" title="Delete"
+                              onClick={() => remove(app)}>
                         <Trash2 size={14} />
                       </button>
                     </div>

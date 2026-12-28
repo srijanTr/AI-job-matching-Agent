@@ -4,15 +4,27 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, String, Text, JSON, func,
+    Boolean, ForeignKey, Index, Integer, String, Text, JSON, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
+
+
+# One alert per job, and one reminder per title, for each user.
+IS_MATCH = text("type = 'new_match'")
+IS_REMINDER = text("type = 'application_reminder'")
 
 
 class Notification(Base):
     __tablename__ = "notifications"
+    __table_args__ = (
+        Index("uq_notifications_match", "user_id", "link", unique=True,
+              sqlite_where=IS_MATCH, postgresql_where=IS_MATCH),
+        Index("uq_notifications_reminder", "user_id", "title", unique=True,
+              sqlite_where=IS_REMINDER, postgresql_where=IS_REMINDER),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
@@ -26,7 +38,7 @@ class Notification(Base):
     link: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
 
@@ -40,5 +52,5 @@ class AdminLog(Base):
     action: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )

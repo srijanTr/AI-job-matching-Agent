@@ -96,12 +96,12 @@ export default function Profile() {
         {status && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</p>}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {input('Full name', 'full_name')}
+          {input('Full name', 'full_name', { required: true, minLength: 2 })}
           {input('Phone', 'phone')}
           {input('Degree', 'degree', { placeholder: "B.Tech, MCA, Bachelor's..." })}
           {input('College / University', 'college')}
-          {input('Graduation year', 'graduation_year', { type: 'number', placeholder: '2025' })}
-          {input('Years of experience', 'work_experience_years', { type: 'number', step: '0.5', min: 0 })}
+          {input('Graduation year', 'graduation_year', { type: 'number', min: 1950, max: 2100, placeholder: '2027' })}
+          {input('Years of experience', 'work_experience_years', { type: 'number', step: '0.5', min: 0, max: 60 })}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

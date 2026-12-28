@@ -1,7 +1,7 @@
 """Schemas for resume analysis, chat, interview and skill-gap endpoints."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ResumeAnalyzeResponse(BaseModel):
@@ -9,7 +9,6 @@ class ResumeAnalyzeResponse(BaseModel):
     filename: str
     extracted: dict
     report: dict
-    ai_summary: dict  # {"text": str, "mode": "llm"|"demo"}
 
 
 class CompareResumesRequest(BaseModel):
@@ -51,9 +50,12 @@ class EvaluateAnswerRequest(BaseModel):
     sample_answer: str = Field(default="", max_length=4000)
     category: str = Field(default="technical", max_length=30)
     user_answer: str = Field(min_length=1, max_length=8000)
+    role: str = Field(default="", max_length=255)
 
 
 class GapAnalysisRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     job_id: int | None = None
     target_role: str = Field(default="", max_length=255)
 

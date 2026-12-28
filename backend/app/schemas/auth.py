@@ -1,12 +1,15 @@
 """Authentication-related Pydantic schemas."""
 from __future__ import annotations
 
-from app.ai.text_utils import extract_emails
-from pydantic import BaseModel, EmailStr, Field
+from typing import Annotated
+
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
+
+PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
 
 
 class RegisterRequest(BaseModel):
-    full_name: str = Field(min_length=2, max_length=255)
+    full_name: PersonName
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone: str | None = Field(default=None, max_length=50)

@@ -1,6 +1,7 @@
 """Resume routes: upload, analyze, results, compare, delete."""
 from __future__ import annotations
 
+import logging
 import uuid
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from app.schemas.ai import CompareResumesRequest, ResumeAnalyzeResponse
 from app.services import matching_service
 
 router = APIRouter(prefix="/api/resume", tags=["resume"])
+
+logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 1024 * 1024  # 1 MB read chunks while enforcing the size cap
 
@@ -71,8 +74,12 @@ async def upload_resume(
     try:
         text = extract_text(stored)
     except Exception as exc:
+        logger.warning("Could not read an uploaded resume: %s", exc)
         stored.unlink(missing_ok=True)
-        raise HTTPException(status_code=422, detail=f"Could not parse file: {exc}")
+        raise HTTPException(
+            status_code=422,
+            detail="Could not read this file. It may be damaged or password protected.",
+        ) from exc
 
     if len(text.strip()) < 50:
         stored.unlink(missing_ok=True)
@@ -116,7 +123,6 @@ async def upload_resume(
         filename=resume.original_filename,
         extracted=analysis["extracted"],
         report=analysis["report"],
-        ai_summary={"text": "AI summary unavailable in demo mode.", "mode": "demo"},
     )
 
 
@@ -128,7 +134,7 @@ def list_resumes(
     resumes = (
         db.query(Resume)
         .filter(Resume.user_id == current_user.id)
-        .order_by(Resume.created_at.desc())
+        .order_by(Resume.id.desc())
         .all()
     )
     return [
@@ -208,7 +214,8 @@ def delete_resume(
     ).first()
     if not resume:
         raise HTTPException(status_code=404, detail="Resume not found.")
-    Path(resume.stored_path).unlink(missing_ok=True)
+    stored = Path(resume.stored_path)
     db.delete(resume)
     db.commit()
+    stored.unlink(missing_ok=True)
     return {"message": "Resume and stored file deleted."}

@@ -5,6 +5,7 @@ actually present in the document is returned.  Nothing is invented.
 """
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -22,7 +23,8 @@ def extract_text_from_pdf(path: str | Path) -> str:
     """Extract text from a PDF using PyMuPDF."""
     import fitz  # PyMuPDF
 
-    doc = fitz.open(str(path))
+    # From memory: a file opened by path stays locked on Windows if it is broken.
+    doc = fitz.open(stream=Path(path).read_bytes(), filetype="pdf")
     try:
         return "\n".join(page.get_text("text") for page in doc)
     finally:
@@ -33,7 +35,7 @@ def extract_text_from_docx(path: str | Path) -> str:
     """Extract text from a DOCX file using python-docx."""
     import docx
 
-    document = docx.Document(str(path))
+    document = docx.Document(io.BytesIO(Path(path).read_bytes()))
     paragraphs = [p.text for p in document.paragraphs]
     for table in document.tables:
         for row in table.rows:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.ai import llm
 from app.ai.interview_bank import pick_questions
-from app.ai.matcher import compute_match, semantic_similarity, similarity_batch
+from app.ai.matcher import compute_match, job_similarities, semantic_similarity
 from app.ai.resume_parser import parse_resume
 from app.ai.text_utils import tokenize
 
@@ -72,8 +72,9 @@ class JobMatchingAgent:
 
     name = "job_matching"
 
-    def match(self, resume_text: str, candidate: dict, job: dict) -> dict:
-        return compute_match(resume_text, candidate, job)
+    def match(self, resume_text: str, candidate: dict, job: dict,
+              skills_sim: float | None = None) -> dict:
+        return compute_match(resume_text, candidate, job, skills_sim)
 
 
 class JobRecommendationAgent:
@@ -86,8 +87,7 @@ class JobRecommendationAgent:
         """Compute per-job matches, batch the semantic similarity, rank desc."""
         if not jobs:
             return []
-        job_texts = [f"{j.get('title', '')} {j.get('description', '')}" for j in jobs]
-        sims = similarity_batch(resume_text, job_texts)
+        sims = job_similarities(resume_text, jobs)
         results = [
             compute_match(resume_text, candidate, job, skills_sim=sim)
             for job, sim in zip(jobs, sims)

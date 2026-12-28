@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CompanyOut(BaseModel):
@@ -31,7 +31,7 @@ class JobOut(BaseModel):
     employment_type: str = "full-time"
     salary_min: float | None = None
     salary_max: float | None = None
-    salary_currency: str = "USD"
+    salary_currency: str = "INR"
     posted_date: datetime | None = None
     application_deadline: date | None = None
     application_url: str | None = None
@@ -46,20 +46,37 @@ class JobOut(BaseModel):
 class JobCreate(BaseModel):
     """Admin-only job creation payload."""
 
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     company_name: str = Field(min_length=1, max_length=255)
     title: str = Field(min_length=2, max_length=255)
     description: str = Field(min_length=20)
-    required_skills: list[str] = []
-    required_education: str | None = None
+    required_skills: list[Annotated[str, Field(max_length=100)]] = []
+    required_education: str | None = Field(default=None, max_length=255)
     min_experience_years: float = Field(default=0, ge=0, le=40)
-    location: str = ""
+    location: str = Field(default="", max_length=255)
     work_mode: Literal["remote", "hybrid", "onsite"] = "onsite"
-    employment_type: str = "full-time"
-    salary_min: float | None = None
-    salary_max: float | None = None
+    employment_type: str = Field(default="full-time", max_length=30)
+    salary_min: float | None = Field(default=None, ge=0)
+    salary_max: float | None = Field(default=None, ge=0)
     application_deadline: date | None = None
-    application_url: str | None = None
+    application_url: str | None = Field(default=None, max_length=1000, pattern="^https?://")
     source: Literal["manual", "api"] = "manual"
+
+    @field_validator("required_skills")
+    @classmethod
+    def _unique_skills(cls, skills: list[str]) -> list[str]:
+        """Drop blanks and repeats, whatever their case."""
+        unique: dict[str, str] = {}
+        for skill in filter(None, skills):
+            unique.setdefault(skill.lower(), skill)
+        return list(unique.values())
+
+    @model_validator(mode="after")
+    def _salary_range(self):
+        if None not in (self.salary_min, self.salary_max) and self.salary_min > self.salary_max:
+            raise ValueError("salary_min must not be larger than salary_max.")
+        return self
 
 
 class MatchResultOut(BaseModel):
@@ -77,6 +94,8 @@ class MatchResultOut(BaseModel):
 
 
 class ApplicationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     company_name: str = Field(min_length=1, max_length=255)
     job_title: str = Field(min_length=1, max_length=255)
     job_id: int | None = None

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_own_resume
 from app.database.session import get_db
 from app.models.job import Job, JobMatch
 from app.models.user import User
@@ -13,6 +13,13 @@ from app.services import job_service, matching_service
 from app.services import notification_service
 
 router = APIRouter(prefix="/api/matching", tags=["matching"])
+
+
+def _check_candidate(db: Session, user: User, resume_id: int | None) -> None:
+    require_own_resume(db, user, resume_id)
+    if not matching_service.has_match_data(db, user, resume_id):
+        raise HTTPException(
+            status_code=422, detail="Upload a resume or add skills to your profile first.")
 
 
 class AnalyzeRequest(BaseModel):
@@ -32,6 +39,7 @@ def analyze_match(
     ).filter(Job.id == payload.job_id, Job.status == "active").first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found or inactive.")
+    _check_candidate(db, current_user, payload.resume_id)
     result = matching_service.run_match(db, current_user, job, resume_id=payload.resume_id)
     result["job_id"] = job.id
     result["job_title"] = job.title
@@ -49,9 +57,10 @@ def match_results(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Persisted match history, newest first, with job context."""
-    query = db.query(JobMatch).filter(JobMatch.user_id == current_user.id) \
-              .order_by(JobMatch.created_at.desc())
+    """Persisted matches with active jobs, newest first, with job context."""
+    query = db.query(JobMatch).join(Job).filter(
+        JobMatch.user_id == current_user.id, Job.status == "active"
+    ).order_by(JobMatch.created_at.desc(), JobMatch.overall_score.desc())
     total = query.count()
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
 
@@ -89,11 +98,12 @@ def compare_jobs(
     db: Session = Depends(get_db),
 ):
     """Compare the candidate against several jobs side by side."""
+    _check_candidate(db, current_user, payload.resume_id)
     comparisons = []
-    for job_id in payload.job_ids:
+    for job_id in dict.fromkeys(payload.job_ids):
         job = db.query(Job).options(
             joinedload(Job.company), joinedload(Job.skills)
-        ).filter(Job.id == job_id).first()
+        ).filter(Job.id == job_id, Job.status == "active").first()
         if not job:
             continue
         result = matching_service.run_match(db, current_user, job, resume_id=payload.resume_id)

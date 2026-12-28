@@ -12,12 +12,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.agents.orchestrator import get_orchestrator
 from app.ai import llm
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_own_resume
 from app.database.session import get_db
 from app.models.job import Job
-from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.ai import ImproveBulletRequest, SummaryRequest
+from app.services.matching_service import find_resume
 
 router = APIRouter(prefix="/api/resume-builder", tags=["resume-builder"])
 
@@ -28,21 +28,16 @@ SUMMARY_SYSTEM_PROMPT = (
 )
 
 
-def _get_resume(db: Session, user_id: int, resume_id: int | None) -> Resume | None:
-    query = db.query(Resume).filter(Resume.user_id == user_id)
-    if resume_id:
-        query = query.filter(Resume.id == resume_id)
-    return query.order_by(Resume.created_at.desc()).first()
-
-
 @router.get("")
 def get_resume_data(
+    resume_id: int | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Assemble editable resume content from real profile + resume data."""
+    require_own_resume(db, current_user, resume_id)
     profile = current_user.profile
-    resume = _get_resume(db, current_user.id, None)
+    resume = find_resume(db, current_user.id, resume_id)
     extracted = (resume.extracted_data or {}) if resume else {}
 
     def merged(profile_value, extracted_key):
@@ -113,7 +108,7 @@ def generate_summary(
     db: Session = Depends(get_db),
 ):
     """AI-generated professional summary from the user's real data only."""
-    data = get_resume_data(current_user, db)
+    data = get_resume_data(payload.resume_id, current_user, db)
     if not any([data["technical_skills"], data["education"].get("degree"),
                 data["experience"], data["projects"]]):
         raise HTTPException(
@@ -142,7 +137,8 @@ def improve_bullet(
     db: Session = Depends(get_db),
 ):
     """Improve one resume bullet, optionally tailored to a target job."""
-    resume = _get_resume(db, current_user.id, payload.resume_id)
+    require_own_resume(db, current_user, payload.resume_id)
+    resume = find_resume(db, current_user.id, payload.resume_id)
     resume_text = resume.parsed_text if resume and resume.parsed_text else ""
     if not resume_text:
         # Without a resume we can still give generic bullet advice, but we

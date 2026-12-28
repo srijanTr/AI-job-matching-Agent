@@ -6,8 +6,7 @@ import datetime as dt
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 
-from app.agents.orchestrator import get_orchestrator
-from app.core.deps import get_current_user, Pagination
+from app.core.deps import get_current_user, Pagination, require_own_resume
 from app.database.session import get_db
 from app.models.job import Job, JobView, SavedJob
 from app.models.user import User
@@ -81,6 +80,7 @@ def recommendations(
     db: Session = Depends(get_db),
 ):
     """Personalized ranked recommendations from the real matching engine."""
+    require_own_resume(db, current_user, resume_id)
     results = matching_service.rank_all_jobs(db, current_user, resume_id, top_n)
 
     # Notify about strong new matches (de-duplicated per user/job).

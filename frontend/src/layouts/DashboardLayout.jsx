@@ -2,10 +2,10 @@
  * Application shell: sidebar + top navigation, responsive for mobile.
  */
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   BarChart3, Bell, Bot, Briefcase, ClipboardList, FileSearch, LayoutDashboard,
-  LogOut, Menu, MessageSquare, Settings, Shield, Target, User, X, GraduationCap,
+  LogOut, Menu, MessageSquare, Settings, Shield, Target, User, GraduationCap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -29,17 +29,30 @@ export default function DashboardLayout() {
   const { role, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
 
-  // Refresh the unread badge whenever the user navigates.
+  // Refresh the unread badge when the user navigates or reads notifications.
   useEffect(() => {
     let cancelled = false;
-    api.get('/notifications', { params: { unread_only: true } })
-      .then(({ data }) => { if (!cancelled) setUnread(data.length); })
-      .catch(() => { /* badge is non-critical */ });
-    return () => { cancelled = true; };
+    const refresh = () => {
+      api.get('/notifications', { params: { unread_only: true } })
+        .then(({ data }) => { if (!cancelled) setUnread(data.length); })
+        .catch(() => { /* badge is non-critical */ });
+    };
+    refresh();
+    window.addEventListener('notifications-read', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('notifications-read', refresh);
+    };
   }, [location.pathname]);
+
+  // Open every page at its top; Back and Forward keep their place.
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0);
+  }, [location.pathname, navigationType]);
 
   const items = [...NAV_ITEMS];
   if (role === 'admin') items.push({ to: '/admin', label: 'Admin', icon: Shield });
@@ -105,8 +118,9 @@ export default function DashboardLayout() {
 
       {/* Top bar */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-100 bg-white/80 px-4 py-3 backdrop-blur lg:pl-64">
-        <button className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)}>
-          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+        <button className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" aria-label="Open menu"
+                onClick={() => setMobileOpen(true)}>
+          <Menu size={20} />
         </button>
         <p className="hidden text-sm text-slate-500 lg:block">
           AI-powered career intelligence

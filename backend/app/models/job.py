@@ -4,12 +4,13 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, JSON, func,
+    Boolean, Date, Float, ForeignKey, Index, Integer, String, Text, JSON, func,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
 
 
 class Company(Base):
@@ -23,7 +24,7 @@ class Company(Base):
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source: Mapped[str] = mapped_column(String(20), default="manual")  # manual|sample|api
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
     jobs = relationship("Job", back_populates="company")
@@ -49,9 +50,9 @@ class Job(Base):
     employment_type: Mapped[str] = mapped_column(String(30), default="full-time")
     salary_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     salary_max: Mapped[float | None] = mapped_column(Float, nullable=True)
-    salary_currency: Mapped[str] = mapped_column(String(10), default="USD")
+    salary_currency: Mapped[str] = mapped_column(String(10), default="INR")
     posted_date: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UtcDateTime, nullable=True
     )
     application_deadline: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     application_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
@@ -62,10 +63,10 @@ class Job(Base):
         ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
     updated_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
     company = relationship("Company", back_populates="jobs")
@@ -91,6 +92,9 @@ class JobMatch(Base):
     """Persisted, explainable compatibility result for a user/job pair."""
 
     __tablename__ = "job_matches"
+    __table_args__ = (
+        Index("uq_job_matches_user_job", "user_id", "job_id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
@@ -110,7 +114,7 @@ class JobMatch(Base):
     explanation: Mapped[str] = mapped_column(Text, default="")
     recommendations: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
     job = relationship("Job", back_populates="matches")
@@ -130,7 +134,7 @@ class JobView(Base):
         ForeignKey("jobs.id", ondelete="CASCADE"), index=True, nullable=False
     )
     viewed_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
     job = relationship("Job")
@@ -148,5 +152,5 @@ class SavedJob(Base):
         ForeignKey("jobs.id", ondelete="CASCADE"), index=True, nullable=False
     )
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )

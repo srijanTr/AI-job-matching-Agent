@@ -1,0 +1,6 @@
+# Only the API is built; keep secrets, local data and heavy folders out.
+*
+!backend/requirements.txt
+!backend/app
+!ml/data
+**/__pycache__

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.assistant import AssistantResult
@@ -19,7 +19,6 @@ from app.core.deps import get_current_user
 from app.database.session import get_db
 from app.models.ai import ChatHistory
 from app.models.job import Job, JobMatch
-from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.ai import (
     CareerGuidanceRequest, ChatRequest, ChatResponse, ResumeImprovementRequest,
@@ -40,17 +39,12 @@ def _build_context(db: Session, user: User) -> dict:
     top_matches = (
         db.query(JobMatch, Job)
         .join(Job, Job.id == JobMatch.job_id)
-        .filter(JobMatch.user_id == user.id)
+        .filter(JobMatch.user_id == user.id, Job.status == "active")
         .order_by(JobMatch.overall_score.desc())
         .limit(5)
         .all()
     )
-    latest_resume = (
-        db.query(Resume)
-        .filter(Resume.user_id == user.id)
-        .order_by(Resume.created_at.desc())
-        .first()
-    )
+    latest_resume = matching_service.find_resume(db, user.id)
     return {
         "skills": {
             "technical": candidate["technical_skills"],
@@ -168,20 +162,20 @@ def chat(
 
 @router.get("/chat/history")
 def chat_history(
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     rows = (
         db.query(ChatHistory)
         .filter(ChatHistory.user_id == current_user.id)
-        .order_by(ChatHistory.id.asc())
+        .order_by(ChatHistory.id.desc())  # the newest messages, shown oldest first
         .limit(limit)
         .all()
     )
     return [
         {"id": r.id, "role": r.role, "content": r.content, "created_at": r.created_at}
-        for r in rows
+        for r in reversed(rows)
     ]
 
 
@@ -201,10 +195,7 @@ def resume_improvement(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Resume).filter(Resume.user_id == current_user.id)
-    if payload.resume_id:
-        query = query.filter(Resume.id == payload.resume_id)
-    resume = query.order_by(Resume.created_at.desc()).first()
+    resume = matching_service.find_resume(db, current_user.id, payload.resume_id)
     if not resume or not resume.parsed_text:
         raise HTTPException(status_code=404, detail="No analyzed resume found. Upload one first.")
 

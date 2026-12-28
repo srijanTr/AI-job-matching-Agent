@@ -103,8 +103,7 @@ def create_job(
     db.add(job)
     db.flush()
     for skill in payload.required_skills:
-        if skill.strip():
-            db.add(JobSkill(job_id=job.id, skill=skill.strip()))
+        db.add(JobSkill(job_id=job.id, skill=skill))
     _log(db, admin, "create_job", {"title": payload.title})
     db.commit()
     db.refresh(job)
@@ -128,14 +127,17 @@ def delete_job(
 
 @router.get("/analytics")
 def system_analytics(db: Session = Depends(get_db)):
-    avg = db.query(func.avg(JobMatch.overall_score)).scalar()
+    matches, avg = (
+        db.query(func.count(JobMatch.id), func.avg(JobMatch.overall_score))
+        .join(Job).filter(Job.status == "active").one()
+    )
     return {
         "total_users": db.query(func.count(User.id)).scalar() or 0,
         "active_users": db.query(func.count(User.id)).filter(User.is_active.is_(True)).scalar() or 0,
         "total_jobs": db.query(func.count(Job.id)).filter(Job.status == "active").scalar() or 0,
         "total_companies": db.query(func.count(Company.id)).scalar() or 0,
         "total_resumes": db.query(func.count(Resume.id)).scalar() or 0,
-        "total_matches": db.query(func.count(JobMatch.id)).scalar() or 0,
+        "total_matches": matches,
         "total_applications": db.query(func.count(Application.id)).scalar() or 0,
         "avg_match_score": round(float(avg), 1) if avg is not None else None,
     }
@@ -143,7 +145,7 @@ def system_analytics(db: Session = Depends(get_db)):
 
 @router.get("/duplicates")
 def detect_duplicates(
-    threshold: float = 0.85,
+    threshold: float = Query(0.85, ge=0, le=1),
     db: Session = Depends(get_db),
 ):
     """Duplicate job detection via company + role + location + description similarity."""

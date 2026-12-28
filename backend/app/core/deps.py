@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.security import decode_token
 from app.database.session import get_db
 from app.models.user import User
+from app.services.matching_service import find_resume
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -34,6 +35,12 @@ def get_current_user(
     if user is None or not user.is_active:
         raise CREDENTIALS_EXCEPTION
     return user
+
+
+def require_own_resume(db: Session, user: User, resume_id: int | None) -> None:
+    """404 when a request names a resume that is not the user's."""
+    if resume_id is not None and find_resume(db, user.id, resume_id) is None:
+        raise HTTPException(status_code=404, detail="Resume not found.")
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:

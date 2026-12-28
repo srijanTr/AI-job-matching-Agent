@@ -13,13 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.assistant import tool_spec, validation_message
-from app.agents.orchestrator import get_orchestrator
 from app.models.job import Job
-from app.models.resume import Resume
 from app.models.user import User
 from app.services import job_service, matching_service
 
 logger = logging.getLogger(__name__)
+EMPTY_PROFILE = "The profile is empty. Ask the user to upload a resume or add skills."
 
 
 class _Args(BaseModel):
@@ -92,12 +91,7 @@ class AssistantToolbox:
 
     def _get_profile(self, _: NoArgs) -> dict:
         candidate = matching_service.build_candidate_dict(self._db, self._user)
-        resume = (
-            self._db.query(Resume)
-            .filter(Resume.user_id == self._user.id)
-            .order_by(Resume.created_at.desc())
-            .first()
-        )
+        resume = matching_service.find_resume(self._db, self._user.id)
         profile = self._user.profile
         return {
             "technical_skills": candidate["technical_skills"],
@@ -143,7 +137,9 @@ class AssistantToolbox:
         )
         for r in results:
             self._remember(r["job_id"], r["job_title"], r["company_name"])
+        hint = {} if results else {"hint": EMPTY_PROFILE}
         return {
+            **hint,
             "jobs": [
                 {
                     "job_id": r["job_id"],
@@ -166,12 +162,10 @@ class AssistantToolbox:
         )
         if not job:
             return {"error": f"No active job with job_id {args.job_id}."}
+        if not matching_service.has_match_data(self._db, self._user):
+            return {"error": EMPTY_PROFILE}
         resume_text = matching_service.get_resume_text(self._db, self._user.id)
-        result = get_orchestrator().match_job(
-            resume_text,
-            matching_service.build_candidate_dict(self._db, self._user),
-            job_service.job_to_dict(job),
-        )
+        result = matching_service.score_job(self._db, self._user, job)
         self._remember(job.id, job.title, job.company.name if job.company else "")
         # The engine gives no reason for these two; without one the LLM makes one up.
         reasons = {

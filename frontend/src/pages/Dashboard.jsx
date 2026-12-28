@@ -14,18 +14,20 @@ export default function Dashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const [statsRes, recsRes] = await Promise.allSettled([
-          api.get('/analytics/dashboard'),
-          api.get('/jobs/recommendations', { params: { top_n: 5 } }),
-        ]);
-        if (statsRes.status === 'fulfilled') setStats(statsRes.value.data);
-        if (recsRes.status === 'fulfilled') setRecs(recsRes.value.data.recommendations || []);
+        // Matching first: the statistics below count its results.
+        const recsRes = await api.get('/jobs/recommendations', { params: { top_n: 5 } });
+        const statsRes = await api.get('/analytics/dashboard');
+        if (cancelled) return;
+        setRecs(recsRes.data.recommendations);
+        setStats(statsRes.data);
       } catch (err) {
-        setError(errorMessage(err));
+        if (!cancelled) setError(errorMessage(err));
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   if (error) return <p className="text-red-600">{error}</p>;
@@ -50,8 +52,8 @@ export default function Dashboard() {
                    value={stats?.highest_match_score != null ? `${stats.highest_match_score}%` : null}
                    icon={TrendingUp} tone="green" />
         <StatCard label="Resume Quality"
-                   value={stats?.resume_quality_score != null ? `${stats.resume_quality_score}/100` : 'No resume'}
-                   sub={stats?.total_extracted_skills ? `${stats.total_extracted_skills} skills extracted` : 'Upload a resume to analyze'}
+                   value={stats && (stats.resume_quality_score != null ? `${stats.resume_quality_score}/100` : 'No resume')}
+                   sub={stats && (stats.resume_quality_score != null ? `${stats.total_extracted_skills} skills extracted` : 'Upload a resume to analyze')}
                    icon={FileSearch} />
       </div>
 
@@ -60,7 +62,9 @@ export default function Dashboard() {
           <h2 className="font-semibold">Top Recommendations</h2>
           <Link to="/matching" className="text-sm font-semibold text-brand-600">View all matches</Link>
         </div>
-        {recs.length === 0 ? (
+        {!stats ? (
+          <p className="text-sm text-slate-400">Loading...</p>
+        ) : recs.length === 0 ? (
           <p className="text-sm text-slate-500">
             No recommendations yet. Upload your resume in the Resume Analyzer, then run Job Matching.
           </p>

@@ -14,7 +14,7 @@ export default function Interview() {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [listeningTo, setListeningTo] = useState(null); // index of the question
   const [recognition, setRecognition] = useState(null);
   const voiceTargetRef = useRef(null);  // which question index voice input targets
 
@@ -30,12 +30,16 @@ export default function Interview() {
       const transcript = event.results[0][0].transcript;
       const target = voiceTargetRef.current;
       if (target !== null) {
-        setAnswers((prev) => ({ ...prev, [target]: transcript }));
+        setAnswers((prev) => ({ ...prev, [target]: [prev[target], transcript].filter(Boolean).join(' ') }));
       }
-      setListening(false);
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onend = () => setListeningTo(null);
+    rec.onerror = ({ error: reason }) => {
+      if (reason === 'aborted') return;
+      setError(reason === 'not-allowed'
+        ? 'Allow microphone access to speak your answer, or type it.'
+        : 'Voice input did not work. Try again or type your answer.');
+    };
     setRecognition(rec);
     return () => rec.abort?.();
   }, []);
@@ -68,12 +72,14 @@ export default function Interview() {
       setError('Write or dictate an answer first.');
       return;
     }
+    setError('');
     try {
       const { data } = await api.post('/interview/evaluate', {
         question: question.question,
         sample_answer: question.sample_answer,
         category: question.category,
         user_answer: userAnswer,
+        role,
       });
       setEvaluations((prev) => ({ ...prev, [index]: data }));
       api.get('/interview/history').then(({ data: h }) => setHistory(h)).catch(() => {});
@@ -87,8 +93,13 @@ export default function Interview() {
       setError('Voice input is not supported in this browser. Use typed answers.');
       return;
     }
+    if (listeningTo !== null) {
+      recognition.stop();
+      return;
+    }
+    setError('');
     voiceTargetRef.current = index;
-    setListening(true);
+    setListeningTo(index);
     recognition.start();
   };
 
@@ -112,7 +123,7 @@ export default function Interview() {
         <div>
           <label className="mb-1 block text-sm font-medium">Category</label>
           <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {CATEGORIES.map((c) => <option key={c} value={c}>{c === 'hr' ? 'HR' : c[0].toUpperCase() + c.slice(1)}</option>)}
           </select>
         </div>
         <button className="btn-primary" onClick={getQuestions} disabled={loading}>
@@ -131,7 +142,7 @@ export default function Interview() {
               <p className="font-medium">
                 <span className="mr-2 text-slate-400">Q{index + 1}.</span>{q.question}
               </p>
-              <span className="badge shrink-0 bg-slate-100 capitalize text-slate-500">{q.category}</span>
+              <span className={`badge shrink-0 bg-slate-100 text-slate-500 ${q.category === 'hr' ? 'uppercase' : 'capitalize'}`}>{q.category}</span>
             </div>
 
             <textarea
@@ -142,9 +153,10 @@ export default function Interview() {
             />
 
             <div className="flex flex-wrap gap-2">
-              <button className="btn-secondary" onClick={() => startVoice(index)}>
-                <Mic size={15} className={listening ? 'text-red-500' : ''} />
-                {listening ? 'Listening...' : 'Speak answer'}
+              <button className="btn-secondary" onClick={() => startVoice(index)}
+                      disabled={listeningTo !== null && listeningTo !== index}>
+                <Mic size={15} className={listeningTo === index ? 'text-red-500' : ''} />
+                {listeningTo === index ? 'Listening... (stop)' : 'Speak answer'}
               </button>
               <button className="btn-primary" onClick={() => evaluate(index)}>Evaluate Answer</button>
             </div>
@@ -160,7 +172,7 @@ export default function Interview() {
                 <p className="mt-1 text-slate-600">{evaluation.feedback}</p>
                 {evaluation.weak_topics?.length > 0 && (
                   <p className="mt-1 text-xs text-red-500">
-                    Weak topic: {evaluation.weak_topics.join(', ')} - practice more questions in this area.
+                    Weak topic: {evaluation.weak_topics.map((t) => (t === 'hr' ? 'HR' : t)).join(', ')} - practice more questions in this area.
                   </p>
                 )}
                 <details className="mt-2">
@@ -184,7 +196,9 @@ export default function Interview() {
           <ul className="divide-y divide-slate-100 text-sm">
             {history.slice(0, 8).map((s) => (
               <li key={s.id} className="flex items-center justify-between py-2">
-                <span className="capitalize text-slate-600">{s.target_role} ({s.mode})</span>
+                <span className="text-slate-600">
+                  {s.target_role === 'hr' ? 'HR' : s.target_role[0].toUpperCase() + s.target_role.slice(1)} ({s.mode})
+                </span>
                 <span className="flex items-center gap-3">
                   <span className="text-slate-400">{new Date(s.created_at).toLocaleDateString()}</span>
                   <span className={`badge ${s.score >= 70 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>

@@ -21,7 +21,7 @@ def list_notifications(
     query = db.query(Notification).filter(Notification.user_id == current_user.id)
     if unread_only:
         query = query.filter(Notification.is_read.is_(False))
-    rows = query.order_by(Notification.created_at.desc()).limit(100).all()
+    rows = query.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(100).all()
     return [
         {
             "id": n.id,

@@ -33,8 +33,26 @@ api.interceptors.response.use(
 export const errorMessage = (error) => {
   const detail = error.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) return detail.map((d) => d.msg).join(', ');
+  if (Array.isArray(detail)) {
+    // Validation errors: say which field is wrong, e.g. "Graduation year: ...".
+    return detail.map(({ loc, msg }) => {
+      const field = loc?.slice(1).filter((part) => typeof part === 'string').pop();
+      const text = msg.replace(/^Value error, /, '');
+      if (!field) return text;
+      const label = field.replaceAll('_', ' ');
+      return `${label[0].toUpperCase()}${label.slice(1)}: ${text}`;
+    }).join('. ');
+  }
+  // An empty reply comes from the dev proxy when the API is down.
+  if (!error.response?.data) return 'Cannot reach the server. Check that the API is running.';
   return error.message || 'Something went wrong. Please try again.';
+};
+
+/** Local calendar date as YYYY-MM-DD (toISOString would give the UTC date). */
+export const today = () => {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
 export default api;

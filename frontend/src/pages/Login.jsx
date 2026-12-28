@@ -57,6 +57,9 @@ export default function Login() {
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
+          <p className="text-center text-sm">
+            <Link to="/forgot-password" className="font-semibold text-brand-600">Forgot password?</Link>
+          </p>
           <p className="text-center text-sm text-slate-500">
             New here? <Link to="/register" className="font-semibold text-brand-600">Create an account</Link>
           </p>

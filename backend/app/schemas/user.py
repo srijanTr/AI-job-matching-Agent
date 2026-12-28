@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
+
+from app.schemas.auth import PersonName
 
 
 class ProfileOut(BaseModel):
@@ -39,11 +41,11 @@ class ProfileOut(BaseModel):
 class ProfileUpdate(BaseModel):
     """All fields optional - partial updates supported."""
 
-    full_name: str | None = Field(default=None, max_length=255)
+    full_name: PersonName | None = None
     phone: str | None = Field(default=None, max_length=50)
-    education: str | None = None
-    degree: str | None = None
-    college: str | None = None
+    education: str | None = Field(default=None, max_length=255)
+    degree: str | None = Field(default=None, max_length=100)
+    college: str | None = Field(default=None, max_length=255)
     graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     technical_skills: list[str] | None = None
     soft_skills: list[str] | None = None
@@ -56,8 +58,8 @@ class ProfileUpdate(BaseModel):
     achievements: list[str] | None = None
     preferred_roles: list[str] | None = None
     preferred_locations: list[str] | None = None
-    expected_salary: str | None = None
-    employment_type: str | None = None
+    expected_salary: str | None = Field(default=None, max_length=100)
+    employment_type: str | None = Field(default=None, max_length=50)
     work_mode_preference: Literal["remote", "hybrid", "onsite"] | None = None
     candidate_type: Literal["fresher", "experienced"] | None = None
 

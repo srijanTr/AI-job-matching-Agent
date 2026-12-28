@@ -7,7 +7,7 @@ import {
 
 const FEATURES = [
   { icon: FileSearch, title: 'AI Resume Analyzer', text: 'Upload PDF/DOCX and get instant skill extraction, quality scoring and ATS improvement suggestions.' },
-  { icon: Target, title: 'Explainable Job Matching', text: 'TF-IDF + semantic AI scores every job 0-100 and explains exactly why - matched, partial and missing skills.' },
+  { icon: Target, title: 'Explainable Job Matching', text: 'TF-IDF text matching and weighted factors score every job 0-100 and explain exactly why - matched, partial and missing skills.' },
   { icon: GraduationCap, title: 'Skill Gap Roadmaps', text: 'See what you lack for any role and follow a personalized weekly learning plan with resources.' },
   { icon: Bot, title: 'AI Career Assistant', text: 'A context-aware chatbot grounded in your real profile, matches and skill data.' },
   { icon: MessageSquare, title: 'Interview Preparation', text: 'Role-specific technical and HR questions with sample answers and instant answer evaluation.' },
@@ -102,7 +102,7 @@ export default function Landing() {
             <h2 className="text-3xl font-bold">Built on honest, explainable AI</h2>
             <ul className="mt-6 space-y-4 text-sm text-slate-600">
               <li className="flex gap-3"><Brain className="mt-0.5 shrink-0 text-brand-600" size={18} />
-                Real TF-IDF vectorization, cosine similarity and semantic embeddings - no fake scores.</li>
+                Real TF-IDF vectorization and cosine similarity, with optional semantic embeddings - no fake scores.</li>
               <li className="flex gap-3"><ShieldCheck className="mt-0.5 shrink-0 text-brand-600" size={18} />
                 Protected attributes are never used for matching. Your resume data stays isolated to your account.</li>
               <li className="flex gap-3"><TrendingUp className="mt-0.5 shrink-0 text-brand-600" size={18} />

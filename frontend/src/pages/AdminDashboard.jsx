@@ -23,8 +23,8 @@ export default function AdminDashboard() {
     try {
       const [a, u, j] = await Promise.all([
         api.get('/admin/analytics'),
-        api.get('/admin/users'),
-        api.get('/admin/jobs'),
+        api.get('/admin/users', { params: { page_size: 100 } }),
+        api.get('/admin/jobs', { params: { page_size: 100 } }),
       ]);
       setAnalytics(a.data);
       setUsers(u.data.items);
@@ -55,6 +55,7 @@ export default function AdminDashboard() {
   };
 
   const toggleUser = async (userId) => {
+    setError('');
     try {
       await api.patch(`/admin/users/${userId}/toggle-active`);
       loadAll();
@@ -65,6 +66,8 @@ export default function AdminDashboard() {
 
   const removeJob = async (jobId) => {
     if (!window.confirm('Remove this job listing?')) return;
+    setError('');
+    setStatus('');
     try {
       await api.delete(`/admin/jobs/${jobId}`);
       loadAll();
@@ -74,6 +77,8 @@ export default function AdminDashboard() {
   };
 
   const findDuplicates = async () => {
+    setError('');
+    setStatus('');
     try {
       const { data } = await api.get('/admin/duplicates');
       setDuplicates(data.duplicates);
@@ -97,13 +102,13 @@ export default function AdminDashboard() {
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
       {status && <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{status}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t}
                   className={`rounded-xl px-4 py-2 text-sm font-semibold capitalize ${
                     tab === t ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 shadow-sm'
                   }`}
-                  onClick={() => setTab(t)}>
+                  onClick={() => { setTab(t); setStatus(''); setError(''); }}>
             {t}
           </button>
         ))}
@@ -165,9 +170,9 @@ export default function AdminDashboard() {
             <p className="font-semibold sm:col-span-2">Add New Job</p>
             <input className="input" required placeholder="Company name"
                    value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
-            <input className="input" required placeholder="Job title"
+            <input className="input" required minLength={2} placeholder="Job title"
                    value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-            <textarea className="input sm:col-span-2" required placeholder="Job description (min 20 chars)"
+            <textarea className="input sm:col-span-2" required minLength={20} placeholder="Job description (min 20 chars)"
                       value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             <input className="input" placeholder="Required skills (comma separated)"
                    value={form.required_skills} onChange={(e) => setForm({ ...form, required_skills: e.target.value })} />

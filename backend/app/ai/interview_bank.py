@@ -76,6 +76,8 @@ QUESTION_BANK: list[dict] = [
      "sample_answer": "Resampling (SMOTE/undersampling), class weights, appropriate metrics (precision/recall/F1, PR-AUC instead of accuracy), and threshold tuning."},
 ]
 
+CATEGORIES = ("technical", "database", "fundamentals", "hr")
+
 ROLE_CATEGORY_HINTS = {
     "data": ["technical", "database", "fundamentals", "hr"],
     "backend": ["technical", "database", "fundamentals", "hr"],
@@ -135,24 +137,16 @@ def pick_questions(role: str = "", category: str = "mixed", count: int = 5,
                    seed: int | None = None) -> list[dict]:
     """Select questions relevant to a role/category from the bank.
 
-    ``category`` may be 'technical', 'hr', 'database', 'fundamentals' or
-    'mixed' (role-aware default).  A ``seed`` makes results reproducible
-    for tests.
+    ``category`` may be 'technical', 'hr', 'database' or 'fundamentals'; only
+    that kind is returned, even if the bank has fewer than ``count``.  Anything
+    else means 'mixed' (role-aware).  A ``seed`` makes results reproducible for
+    tests.
     """
     rng = random.Random(seed)
-    pool = list(QUESTION_BANK)
-
-    if category == "technical":
-        preferred = ["technical", "database", "fundamentals"]
-    elif category == "hr":
-        preferred = ["hr"]
-    elif category in {"database", "fundamentals"}:
-        preferred = [category]
+    if category in CATEGORIES:
+        allowed = {category}
     else:
-        preferred = _hint_categories(role) or ["technical", "database", "fundamentals", "hr"]
-
-    prioritized = [q for q in pool if q["category"] in preferred]
-    rest = [q for q in pool if q["category"] not in preferred]
-    pool = prioritized + rest
+        allowed = set(_hint_categories(role) or CATEGORIES)
+    pool = [q for q in QUESTION_BANK if q["category"] in allowed]
     rng.shuffle(pool)
     return pool[:count]

@@ -44,15 +44,17 @@ export default function Notifications() {
 
   useEffect(() => { load(); }, [load]);
 
-  const markRead = async (notification) => {
+  const markRead = async (notification, { open = true } = {}) => {
+    const link = open && notification.link;
     if (notification.is_read) {
-      if (notification.link) navigate(notification.link);
+      if (link) navigate(link);
       return;
     }
     try {
       await api.post(`/notifications/${notification.id}/read`);
-      if (notification.link) {
-        navigate(notification.link);
+      window.dispatchEvent(new Event('notifications-read'));
+      if (link) {
+        navigate(link);
       } else {
         load();
       }
@@ -66,6 +68,7 @@ export default function Notifications() {
     setError('');
     try {
       await api.post('/notifications/read-all');
+      window.dispatchEvent(new Event('notifications-read'));
       load();
     } catch (err) {
       setError(errorMessage(err));
@@ -149,7 +152,8 @@ export default function Notifications() {
                   </div>
                   {!n.is_read && (
                     <button
-                      onClick={(e) => { e.stopPropagation(); markRead(n); }}
+                      onClick={(e) => { e.stopPropagation(); markRead(n, { open: false }); }}
+                      onKeyDown={(e) => e.stopPropagation()}
                       className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-brand-600"
                       title="Mark as read"
                     >

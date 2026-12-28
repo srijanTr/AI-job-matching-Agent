@@ -2,17 +2,27 @@
 from __future__ import annotations
 
 from sqlalchemy import func
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.orchestrator import get_orchestrator
+from app.ai.matcher import job_similarities, merge_skills
 from app.models.job import Job, JobMatch
 from app.models.resume import Resume
 from app.models.user import User, UserProfile
 from app.services.job_service import job_to_dict
 
 
-def build_candidate_dict(db: Session, user: User) -> dict:
-    """Merge profile + latest analyzed resume into engine input.
+def find_resume(db: Session, user_id: int, resume_id: int | None = None) -> Resume | None:
+    """The user's requested resume, or the latest one."""
+    query = db.query(Resume).filter(Resume.user_id == user_id)
+    if resume_id is not None:
+        query = query.filter(Resume.id == resume_id)
+    return query.order_by(Resume.id.desc()).first()
+
+
+def build_candidate_dict(db: Session, user: User, resume_id: int | None = None) -> dict:
+    """Merge profile + the requested (or latest) resume into engine input.
 
     Resume-extracted data overrides stale profile fields; profile fills
     gaps.  Only real stored data is used - nothing is invented.
@@ -26,12 +36,13 @@ def build_candidate_dict(db: Session, user: User) -> dict:
         "years_of_experience": 0.0,
         "preferred_locations": [],
         "work_mode_preference": None,
+        "preferred_roles": [],
     }
     if profile:
         candidate.update({
             "degree": profile.degree or profile.education,
-            "technical_skills": list(profile.technical_skills or []),
-            "soft_skills": list(profile.soft_skills or []),
+            "technical_skills": merge_skills(profile.technical_skills),
+            "soft_skills": merge_skills(profile.soft_skills),
             "projects": [
                 p if isinstance(p, str) else p.get("name", "")
                 for p in (profile.projects or [])
@@ -39,28 +50,22 @@ def build_candidate_dict(db: Session, user: User) -> dict:
             "years_of_experience": float(profile.work_experience_years or 0),
             "preferred_locations": list(profile.preferred_locations or []),
             "work_mode_preference": profile.work_mode_preference,
+            "preferred_roles": list(profile.preferred_roles or []),
         })
 
-    latest_resume = (
-        db.query(Resume)
-        .filter(Resume.user_id == user.id)
-        .order_by(Resume.created_at.desc())
-        .first()
-    )
-    if latest_resume and latest_resume.parsed_text:
+    resume = find_resume(db, user.id, resume_id)
+    if resume and resume.parsed_text:
         from app.ai.resume_parser import parse_resume
 
-        extracted = parse_resume(latest_resume.parsed_text)
+        extracted = parse_resume(resume.parsed_text)
         if extracted.get("degree"):
             candidate["degree"] = extracted["degree"]
         if extracted.get("technical_skills"):
-            candidate["technical_skills"] = sorted(
-                set(candidate["technical_skills"]) | set(extracted["technical_skills"])
-            )
+            candidate["technical_skills"] = merge_skills(
+                candidate["technical_skills"], extracted["technical_skills"])
         if extracted.get("soft_skills"):
-            candidate["soft_skills"] = sorted(
-                set(candidate["soft_skills"]) | set(extracted["soft_skills"])
-            )
+            candidate["soft_skills"] = merge_skills(
+                candidate["soft_skills"], extracted["soft_skills"])
         if extracted.get("projects"):
             candidate["projects"] = candidate["projects"] + extracted["projects"]
         if extracted.get("years_of_experience"):
@@ -72,72 +77,92 @@ def build_candidate_dict(db: Session, user: User) -> dict:
 
 def get_resume_text(db: Session, user_id: int, resume_id: int | None = None) -> str:
     """Return parsed text of the requested (or latest) resume."""
-    query = db.query(Resume).filter(Resume.user_id == user_id)
-    if resume_id:
-        query = query.filter(Resume.id == resume_id)
-    resume = query.order_by(Resume.created_at.desc()).first()
+    resume = find_resume(db, user_id, resume_id)
     return (resume.parsed_text or "") if resume else ""
 
 
 def _save_match(db: Session, user_id: int, resume_id: int | None, result: dict,
-                job_id: int) -> JobMatch:
-    """Store the latest result, keeping exactly one row per user/job.
+                job_id: int) -> int:
+    """Store the latest result as the only row for this user/job; return its id.
 
-    Re-running an analysis updates the existing row.  Extra rows left by
-    older versions (which inserted on every run) are removed here.
+    One INSERT .. ON CONFLICT statement, so two requests running at the same
+    time cannot both insert a row.
     """
-    rows = (
-        db.query(JobMatch)
-        .filter(JobMatch.user_id == user_id, JobMatch.job_id == job_id)
-        .order_by(JobMatch.id.desc())
-        .all()
+    values = {
+        "resume_id": resume_id,
+        "created_at": func.now(),
+        **{field: result[field] for field in (
+            "overall_score", "component_scores", "matched_skills", "partial_skills",
+            "missing_skills", "explanation", "recommendations",
+        )},
+    }
+    dialect = postgresql if db.get_bind().dialect.name == "postgresql" else sqlite
+    return db.scalar(
+        dialect.insert(JobMatch)
+        .values(user_id=user_id, job_id=job_id, **values)
+        .on_conflict_do_update(index_elements=["user_id", "job_id"], set_=values)
+        .returning(JobMatch.id)
     )
-    if rows:
-        row = rows[0]
-        for stale in rows[1:]:
-            db.delete(stale)
-        row.created_at = func.now()
-    else:
-        row = JobMatch(user_id=user_id, job_id=job_id)
-        db.add(row)
-
-    row.resume_id = resume_id
-    for field in (
-        "overall_score", "component_scores", "matched_skills", "partial_skills",
-        "missing_skills", "explanation", "recommendations",
-    ):
-        setattr(row, field, result[field])
-    return row
 
 
-def run_match(db: Session, user: User, job: Job, resume_id: int | None = None) -> dict:
-    """Match user against a single job and persist the JobMatch row."""
-    resume_text = get_resume_text(db, user.id, resume_id)
-    candidate = build_candidate_dict(db, user)
-    result = get_orchestrator().match_job(resume_text, candidate, job_to_dict(job))
-
-    match_row = _save_match(db, user.id, resume_id, result, job.id)
-    db.commit()
-    result["match_id"] = match_row.id
-    return result
-
-
-def rank_all_jobs(db: Session, user: User, resume_id: int | None = None,
-                  top_n: int = 20, persist: bool = True) -> list[dict]:
-    """Rank every active job against the candidate and persist results."""
-    resume_text = get_resume_text(db, user.id, resume_id)
-    candidate = build_candidate_dict(db, user)
+def _active_jobs(db: Session) -> list[dict]:
     jobs = (
         db.query(Job)
         .options(joinedload(Job.company), joinedload(Job.skills))
         .filter(Job.status == "active")
+        .order_by(Job.id)
         .all()
     )
-    job_dicts = [job_to_dict(j) for j in jobs]
-    results = get_orchestrator().rank_jobs(resume_text, candidate, job_dicts, top_n)
+    return [job_to_dict(j) for j in jobs]
+
+
+def score_job(db: Session, user: User, job: Job, resume_id: int | None = None) -> dict:
+    """Score one active job exactly as the ranked list scores it."""
+    resume_text = get_resume_text(db, user.id, resume_id)
+    jobs = _active_jobs(db)
+    position = next(i for i, j in enumerate(jobs) if j["id"] == job.id)
+    return get_orchestrator().match_job(
+        resume_text, build_candidate_dict(db, user, resume_id), jobs[position],
+        job_similarities(resume_text, jobs)[position],
+    )
+
+
+def run_match(db: Session, user: User, job: Job, resume_id: int | None = None) -> dict:
+    """Match user against a single active job and persist the JobMatch row."""
+    result = score_job(db, user, job, resume_id)
+    result["match_id"] = _save_match(db, user.id, resume_id, result, job.id)
+    db.commit()
+    return result
+
+
+def has_match_data(db: Session, user: User, resume_id: int | None = None) -> bool:
+    """Is there anything to match on?  Without it a score says nothing about the candidate."""
+    if get_resume_text(db, user.id, resume_id):
+        return True
+    candidate = build_candidate_dict(db, user, resume_id)
+    return any(candidate[key] for key in (
+        "technical_skills", "soft_skills", "degree", "projects", "years_of_experience"))
+
+
+def rank_all_jobs(db: Session, user: User, resume_id: int | None = None,
+                  top_n: int = 20, persist: bool = True) -> list[dict]:
+    """Rank every active job against the candidate and persist all results.
+
+    Returns nothing for an empty profile.
+    """
+    if not has_match_data(db, user, resume_id):
+        if persist:  # drop scores left over from deleted data
+            db.query(JobMatch).filter(JobMatch.user_id == user.id).delete()
+            db.commit()
+        return []
+    resume_text = get_resume_text(db, user.id, resume_id)
+    candidate = build_candidate_dict(db, user, resume_id)
+    jobs = _active_jobs(db)
+    results = get_orchestrator().rank_jobs(resume_text, candidate, jobs, len(jobs))
 
     if persist and results:
-        for r in results:
+        # Same order in every request, so parallel ones cannot deadlock.
+        for r in sorted(results, key=lambda r: r["job_id"]):
             _save_match(db, user.id, resume_id, r, r["job_id"])
         db.commit()
-    return results
+    return results[:top_n]

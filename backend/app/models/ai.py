@@ -4,11 +4,12 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    DateTime, Float, ForeignKey, Integer, String, Text, JSON, func,
+    Float, ForeignKey, Integer, String, Text, JSON, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
 
 
 class ChatHistory(Base):
@@ -22,7 +23,7 @@ class ChatHistory(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     context_used: Mapped[dict] = mapped_column(JSON, default=dict)  # which data grounded the reply
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
 
@@ -43,5 +44,5 @@ class InterviewSession(Base):
     feedback: Mapped[dict] = mapped_column(JSON, default=dict)
     weak_topics: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )

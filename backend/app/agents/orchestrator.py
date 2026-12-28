@@ -38,8 +38,9 @@ class AgentOrchestrator:
                   top_n: int = 20) -> list[dict]:
         return self.recommendation_agent.rank(resume_text, candidate, jobs, top_n)
 
-    def match_job(self, resume_text: str, candidate: dict, job: dict) -> dict:
-        return self.matching_agent.match(resume_text, candidate, job)
+    def match_job(self, resume_text: str, candidate: dict, job: dict,
+                  skills_sim: float | None = None) -> dict:
+        return self.matching_agent.match(resume_text, candidate, job, skills_sim)
 
     def career_guidance(self, candidate: dict, question: str = "") -> dict:
         return self.career_agent.guide(candidate, question)

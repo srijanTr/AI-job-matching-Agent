@@ -4,11 +4,12 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    DateTime, Float, ForeignKey, Integer, String, Text, JSON, func,
+    Float, ForeignKey, Integer, String, Text, JSON, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
 
 
 class Resume(Base):
@@ -30,7 +31,7 @@ class Resume(Base):
     analysis_report: Mapped[dict] = mapped_column(JSON, default=dict)  # quality report
     quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)  # 0-100
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
     user = relationship("User", back_populates="resumes")  # type: ignore[name-defined]
@@ -56,7 +57,7 @@ class ExtractedSkill(Base):
     category: Mapped[str] = mapped_column(String(30), default="technical")  # technical|soft|language
     source: Mapped[str] = mapped_column(String(20), default="resume")       # resume|profile
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
     resume = relationship("Resume", back_populates="extracted_skills")

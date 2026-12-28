@@ -199,17 +199,47 @@ def test_repeated_analysis_keeps_one_match_per_job(client, user_headers):
 
 
 def test_old_duplicate_matches_are_cleaned_up(client, user_headers):
-    from app.database.session import SessionLocal
+    """A database from before the unique index is repaired on startup."""
+    from app.database.session import SessionLocal, engine, init_db
     from app.models.job import Job, JobMatch
     from app.models.user import User
 
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP INDEX uq_job_matches_user_job")
     with SessionLocal() as db:
-        user = db.query(User).order_by(User.id.desc()).first()
+        uid = db.query(User).order_by(User.id.desc()).first().id
         job_id = db.query(Job.id).filter(Job.status == "active").first()[0]
-        db.add_all([JobMatch(user_id=user.id, job_id=job_id, overall_score=1.0) for _ in range(3)])
+        db.add_all([JobMatch(user_id=uid, job_id=job_id, overall_score=float(n)) for n in (1, 2, 3)])
         db.commit()
-        uid = user.id
+    init_db()
+    init_db()  # safe to run on every start
+    with SessionLocal() as db:
+        rows = db.query(JobMatch).filter_by(user_id=uid, job_id=job_id).all()
+        assert [r.overall_score for r in rows] == [3.0]
     client.post("/api/matching/analyze", json={"job_id": job_id}, headers=user_headers)
     with SessionLocal() as db:
         rows = db.query(JobMatch).filter_by(user_id=uid, job_id=job_id).all()
-        assert len(rows) == 1 and rows[0].overall_score > 1.0
+        assert len(rows) == 1 and rows[0].overall_score != 3.0
+
+
+def test_parallel_requests_do_not_duplicate_matches(client, user_headers):
+    """The page can ask for recommendations twice at once (React StrictMode)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.database.session import SessionLocal
+    from app.models.job import JobMatch
+    from app.models.user import User
+
+    with SessionLocal() as db:
+        uid = db.query(User).order_by(User.id.desc()).first().id
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(10):
+            with SessionLocal() as db:
+                db.query(JobMatch).filter_by(user_id=uid).delete()
+                db.commit()
+            replies = pool.map(
+                lambda _: client.get("/api/jobs/recommendations", headers=user_headers), range(2))
+            assert [r.status_code for r in replies] == [200, 200]
+            with SessionLocal() as db:
+                jobs = [j for (j,) in db.query(JobMatch.job_id).filter_by(user_id=uid)]
+            assert jobs and len(jobs) == len(set(jobs))

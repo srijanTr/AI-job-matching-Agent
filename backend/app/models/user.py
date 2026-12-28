@@ -4,15 +4,18 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, String, Text, JSON, func,
+    Boolean, ForeignKey, Integer, String, Text, JSON, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
 
 
 class User(Base):
     __tablename__ = "users"
+    # Never reuse a deleted account's id: an old login token would still carry it.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
@@ -23,10 +26,10 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     profile_picture: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
     updated_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
     profile: Mapped["UserProfile"] = relationship(
@@ -64,7 +67,7 @@ class UserProfile(Base):
     work_mode_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)  # remote | hybrid | onsite
     candidate_type: Mapped[str] = mapped_column(String(20), default="fresher")  # fresher | experienced
     updated_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
     user: Mapped["User"] = relationship(back_populates="profile")  # type: ignore[name-defined]

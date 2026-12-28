@@ -1,5 +1,5 @@
 /** Job search with filters, save/bookmark and sample-data labeling. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, Building2, MapPin, Search } from 'lucide-react';
 import api, { errorMessage } from '../services/api';
@@ -9,14 +9,25 @@ const EMPTY_FILTERS = {
   skill: '', min_salary: '', max_experience: '',
 };
 
+/** 450000-900000 -> "4.5-9 LPA"; either end may be missing. */
+const formatSalary = ({ salary_min: min, salary_max: max }) => {
+  const lakh = (amount) => Number((amount / 100000).toFixed(1));
+  if (min && max) return `${lakh(min)}-${lakh(max)} LPA`;
+  if (min) return `From ${lakh(min)} LPA`;
+  return max ? `Up to ${lakh(max)} LPA` : '';
+};
+
 export default function Jobs() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [data, setData] = useState({ items: [], total: 0, page: 1, page_size: 20 });
+  const [data, setData] = useState({ items: [], total: 0, page_size: 20 });
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const latest = useRef(0); // replies to older searches are ignored
+
   const load = useCallback(async (targetPage = 1) => {
+    const request = ++latest.current;
     setLoading(true);
     setError('');
     try {
@@ -24,16 +35,21 @@ export default function Jobs() {
         Object.entries({ ...filters, page: targetPage }).filter(([, v]) => v !== '')
       );
       const { data: body } = await api.get('/jobs/search', { params });
+      if (request !== latest.current) return;
       setData(body);
       setPage(targetPage);
     } catch (err) {
-      setError(errorMessage(err));
+      if (request === latest.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   }, [filters]);
 
-  useEffect(() => { load(1); }, [load]);
+  // Search shortly after the last change, not on every key press.
+  useEffect(() => {
+    const timer = setTimeout(() => load(1), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   const setFilter = (field) => (e) => setFilters({ ...filters, [field]: e.target.value });
 
@@ -41,7 +57,10 @@ export default function Jobs() {
     try {
       if (currentlySaved) await api.delete(`/jobs/${jobId}/save`);
       else await api.post(`/jobs/${jobId}/save`);
-      load(page);
+      setData((prev) => ({
+        ...prev,
+        items: prev.items.map((j) => (j.id === jobId ? { ...j, is_saved: !currentlySaved } : j)),
+      }));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -70,7 +89,7 @@ export default function Jobs() {
         <input className="input" placeholder="Company" value={filters.company} onChange={setFilter('company')} />
         <input className="input" placeholder="Location" value={filters.location} onChange={setFilter('location')} />
         <input className="input" placeholder="Skill (e.g. Python)" value={filters.skill} onChange={setFilter('skill')} />
-        <input className="input" type="number" placeholder="Min salary" value={filters.min_salary} onChange={setFilter('min_salary')} />
+        <input className="input" type="number" min="0" placeholder="Min salary (₹ per year)" value={filters.min_salary} onChange={setFilter('min_salary')} />
         <select className="input" value={filters.work_mode} onChange={setFilter('work_mode')}>
           <option value="">Any work mode</option>
           <option value="remote">Remote</option>
@@ -90,7 +109,7 @@ export default function Jobs() {
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
 
       {/* Results */}
-      <p className="text-sm text-slate-500">{data.total} job(s) found</p>
+      {!loading && !error && <p className="text-sm text-slate-500">{data.total} job(s) found</p>}
       {loading ? (
         <p className="text-sm text-slate-400">Loading jobs...</p>
       ) : (
@@ -110,7 +129,7 @@ export default function Jobs() {
                 <p className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                   <span className="flex items-center gap-1"><Building2 size={13} /> {job.company?.name}</span>
                   <span className="flex items-center gap-1"><MapPin size={13} /> {job.location || 'Not specified'}</span>
-                  {job.salary_min ? <span>{(job.salary_min / 100000).toFixed(0)}-{(job.salary_max / 100000).toFixed(0)} LPA</span> : null}
+                  {formatSalary(job) && <span>{formatSalary(job)}</span>}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {job.required_skills?.slice(0, 5).map((s) => (

@@ -1,6 +1,8 @@
 """Job query/serialization helpers shared by API routes and services."""
 from __future__ import annotations
 
+import datetime as dt
+
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -51,7 +53,8 @@ def job_to_out(job: Job, saved_job_ids: set[int] | None = None) -> dict:
         "application_url": job.application_url,
         "source": job.source,
         "status": job.status,
-        "is_expired": job.is_expired,
+        "is_expired": job.is_expired or bool(
+            job.application_deadline and job.application_deadline < dt.date.today()),
         "is_saved": job.id in (saved_job_ids or set()),
     }
 
@@ -73,21 +76,24 @@ def search_jobs(
     query = db.query(Job).options(joinedload(Job.company), joinedload(Job.skills))
     query = query.filter(Job.status == "active")
 
+    # autoescape: "%" and "_" typed by the user are ordinary characters.
     if q:
-        pattern = f"%{q.lower()}%"
-        query = query.filter(
-            or_(Job.title.ilike(pattern), Job.description.ilike(pattern))
-        )
+        query = query.filter(or_(
+            Job.title.icontains(q.strip(), autoescape=True),
+            Job.description.icontains(q.strip(), autoescape=True),
+        ))
     if company:
-        query = query.join(Company).filter(Company.name.ilike(f"%{company.lower()}%"))
+        query = query.filter(
+            Job.company.has(Company.name.icontains(company.strip(), autoescape=True)))
     if location:
-        query = query.filter(Job.location.ilike(f"%{location.lower()}%"))
+        query = query.filter(Job.location.icontains(location.strip(), autoescape=True))
     if work_mode:
         query = query.filter(Job.work_mode == work_mode)
     if employment_type:
         query = query.filter(Job.employment_type == employment_type)
     if skill:
-        query = query.join(JobSkill).filter(JobSkill.skill.ilike(f"%{skill.lower()}%"))
+        query = query.filter(
+            Job.skills.any(JobSkill.skill.icontains(skill.strip(), autoescape=True)))
     if min_salary is not None:
         query = query.filter(or_(Job.salary_max >= min_salary, Job.salary_max.is_(None)))
     if max_experience is not None:

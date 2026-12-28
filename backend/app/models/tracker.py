@@ -4,11 +4,12 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    Date, DateTime, Float, ForeignKey, Integer, String, Text, JSON, func,
+    Date, Float, ForeignKey, Integer, String, Text, JSON, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
+from app.database.types import UtcDateTime
 
 APPLICATION_STATUSES = ["saved", "applied", "assessment", "interview", "offer", "rejected"]
 
@@ -32,10 +33,10 @@ class Application(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     follow_up_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
     updated_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
 
@@ -59,7 +60,7 @@ class SkillGap(Base):
     roadmap: Mapped[list] = mapped_column(JSON, default=list)          # weekly plan
     progress: Mapped[list] = mapped_column(JSON, default=list)         # [{skill, status}]
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )
 
 
@@ -75,5 +76,5 @@ class LearningResource(Base):
     provider: Mapped[str] = mapped_column(String(100), default="")
     level: Mapped[str] = mapped_column(String(20), default="beginner")  # beginner|intermediate|advanced
     created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        UtcDateTime, server_default=func.now(), nullable=False
     )

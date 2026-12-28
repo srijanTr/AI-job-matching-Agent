@@ -18,7 +18,7 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      await register(form);
+      await register({ ...form, phone: form.phone.trim() || null });
       navigate('/dashboard');
     } catch (err) {
       setError(errorMessage(err));
@@ -59,7 +59,7 @@ export default function Register() {
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium">Password</label>
-            <input type="password" required minLength={8} className="input"
+            <input type="password" required minLength={8} maxLength={72} className="input"
                    placeholder="Min 8 chars, letters + digits"
                    value={form.password} onChange={set('password')} />
           </div>

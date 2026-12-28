@@ -34,7 +34,7 @@ export default function ResumeAnalyzer() {
       const body = new FormData();
       body.append('file', file);
       const { data } = await api.post('/resume/upload', body, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': null }, // the browser adds the multipart boundary
       });
       setResult(data);
       loadHistory();
@@ -42,6 +42,18 @@ export default function ResumeAnalyzer() {
       setError(errorMessage(err));
     } finally {
       setUploading(false);
+    }
+  };
+
+  const remove = async ({ id, filename }) => {
+    if (!window.confirm(`Delete ${filename}?`)) return;
+    setError('');
+    try {
+      await api.delete(`/resume/${id}`);
+      if (result?.resume_id === id) setResult(null);
+      loadHistory();
+    } catch (err) {
+      setError(errorMessage(err));
     }
   };
 
@@ -72,7 +84,10 @@ export default function ResumeAnalyzer() {
           {uploading ? 'Analyzing...' : 'Choose File'}
         </button>
         <input ref={fileInput} type="file" accept=".pdf,.docx" className="hidden"
-               onChange={(e) => upload(e.target.files[0])} />
+               onChange={(e) => {
+                 upload(e.target.files[0]);
+                 e.target.value = ''; // so the same file can be chosen again
+               }} />
         <p className="mt-2 text-xs text-slate-400">PDF or DOCX, max 10 MB</p>
       </div>
 
@@ -82,19 +97,19 @@ export default function ResumeAnalyzer() {
       {result && (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="card space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Extracted Profile</h2>
-              <span className="badge bg-brand-50 text-brand-700">{result.filename}</span>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="shrink-0 font-semibold">Extracted Profile</h2>
+              <span className="badge min-w-0 break-all bg-brand-50 text-brand-700">{result.filename}</span>
             </div>
             <dl className="space-y-2 text-sm">
               <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-400">Name</dt>
-                <dd className="font-medium">{result.extracted.name || 'Not found'}</dd></div>
+                <dd className="min-w-0 break-words font-medium">{result.extracted.name || 'Not found'}</dd></div>
               <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-400">Email</dt>
-                <dd className="font-medium">{result.extracted.email || 'Not found'}</dd></div>
+                <dd className="min-w-0 break-words font-medium">{result.extracted.email || 'Not found'}</dd></div>
               <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-400">Phone</dt>
-                <dd className="font-medium">{result.extracted.phone || 'Not found'}</dd></div>
+                <dd className="min-w-0 break-words font-medium">{result.extracted.phone || 'Not found'}</dd></div>
               <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-400">Degree</dt>
-                <dd className="font-medium">{result.extracted.degree || 'Not found'}</dd></div>
+                <dd className="min-w-0 break-words font-medium">{result.extracted.degree || 'Not found'}</dd></div>
             </dl>
             <div>
               <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Technical skills</p>
@@ -140,19 +155,16 @@ export default function ResumeAnalyzer() {
           <h2 className="mb-3 font-semibold">Your Resumes</h2>
           <ul className="divide-y divide-slate-100 text-sm">
             {history.map((r) => (
-              <li key={r.id} className="flex items-center justify-between py-2.5">
-                <span className="flex items-center gap-2">
-                  <FileSearch size={15} className="text-slate-400" />
-                  {r.filename}
+              <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <FileSearch size={15} className="shrink-0 text-slate-400" />
+                  <span className="truncate" title={r.filename}>{r.filename}</span>
                 </span>
-                <span className="flex items-center gap-3">
+                <span className="flex shrink-0 items-center gap-3">
                   <span className="text-slate-400">{r.file_type.toUpperCase()}</span>
                   <span className="badge bg-slate-100 text-slate-600">{r.quality_score}/100</span>
                   <button className="text-xs font-semibold text-red-500 hover:underline"
-                          onClick={async () => {
-                            await api.delete(`/resume/${r.id}`);
-                            loadHistory();
-                          }}>
+                          onClick={() => remove(r)}>
                     Delete
                   </button>
                 </span>

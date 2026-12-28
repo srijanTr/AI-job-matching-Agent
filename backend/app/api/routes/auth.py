@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import secrets
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.deps import get_current_user
 from app.core.rate_limit import enforce_auth_rate_limit
 from app.core.security import (
@@ -24,9 +26,10 @@ router = APIRouter(
     dependencies=[Depends(enforce_auth_rate_limit)],
 )
 
-# In-memory store for password-reset tokens (dev/demo flow).  In production
-# this would be a hashed, emailed, single-use token with TTL.
-_RESET_TOKENS: dict[str, str] = {}
+# In-memory store for password-reset tokens (dev/demo flow): email -> (token,
+# expiry).  In production this would be a hashed, emailed token.
+_RESET_TOKENS: dict[str, tuple[str, float]] = {}
+RESET_TOKEN_SECONDS = 15 * 60
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -77,13 +80,14 @@ def logout(_user: User = Depends(get_current_user)):
 @router.post("/forgot-password", response_model=MessageResponse)
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
-    if user is None:
-        # Never reveal whether an email exists.
+    if user is None or settings.env == "production":
+        # Never reveal whether an email exists, and never hand the token to
+        # whoever asks for it once the app is public.
         return MessageResponse(
             message="If an account exists for this email, a reset token has been issued."
         )
     token = secrets.token_urlsafe(24)
-    _RESET_TOKENS[token] = user.email
+    _RESET_TOKENS[user.email] = (token, time.monotonic() + RESET_TOKEN_SECONDS)
     # TODO(production): send the token by email.  Returned here for demo use.
     return MessageResponse(
         message=(
@@ -98,9 +102,12 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     issues = password_strength_issues(payload.new_password)
     if issues:
         raise HTTPException(status_code=422, detail=" ".join(issues))
-    email = _RESET_TOKENS.pop(payload.reset_token, None)
-    if email is None or email != payload.email.lower().strip():
+    email = payload.email.lower().strip()
+    token, expires = _RESET_TOKENS.get(email, ("", 0.0))
+    if (not token or time.monotonic() > expires
+            or not secrets.compare_digest(token.encode(), payload.reset_token.strip().encode())):
         raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
+    del _RESET_TOKENS[email]
     user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")

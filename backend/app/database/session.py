@@ -5,7 +5,7 @@ the project runs with zero setup.  All models are portable across both.
 """
 from __future__ import annotations
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, delete, event, func, inspect, select, true
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.core.config import settings
@@ -50,3 +50,23 @@ def init_db() -> None:
     from app.models import user, resume, job, tracker, ai, system  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    for table in (job.JobMatch.__table__, system.Notification.__table__):
+        _add_missing_unique_indexes(table)
+
+
+def _add_missing_unique_indexes(table) -> None:
+    """Upgrade databases created before these unique indexes existed.
+
+    Keeps only the newest of the rows an index calls duplicates, because the
+    index cannot be created while there are any.
+    """
+    with engine.begin() as conn:
+        existing = {i["name"] for i in inspect(conn).get_indexes(table.name)}
+        for index in table.indexes:
+            if not index.unique or index.name in existing:
+                continue
+            where = index.dialect_options[engine.dialect.name]["where"]
+            covered = true() if where is None else where
+            newest = select(func.max(table.c.id)).where(covered).group_by(*index.columns)
+            conn.execute(delete(table).where(covered, table.c.id.not_in(newest)))
+            index.create(conn)

@@ -130,6 +130,7 @@ Copy `.env.example` to `.env` and adjust:
 | `LLM_BASE_URL` / `LLM_MODEL` | Endpoint + model | OpenAI / gpt-4o-mini |
 | `ENABLE_SENTENCE_TRANSFORMERS` | Semantic embeddings (heavy install) | false |
 | `MAX_UPLOAD_MB` | Resume upload cap | 10 |
+| `UPLOAD_DIR` | Folder for uploaded resumes and pictures | `backend/storage/uploads` |
 
 ---
 

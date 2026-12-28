@@ -5,6 +5,8 @@ import { Play, RefreshCw } from 'lucide-react';
 import ScoreBadge from '../components/ScoreBadge';
 import api, { errorMessage } from '../services/api';
 
+const MAX_COMPARE = 4;
+
 export default function MatchResults() {
   const [recs, setRecs] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -28,9 +30,10 @@ export default function MatchResults() {
   useEffect(() => { runMatching(); }, []);
 
   const toggleSelect = (jobId) => {
+    setComparison([]); // it no longer fits the selection
     setSelected((prev) =>
       prev.includes(jobId) ? prev.filter((id) => id !== jobId)
-        : prev.length < 4 ? [...prev, jobId] : prev
+        : prev.length < MAX_COMPARE ? [...prev, jobId] : prev
     );
   };
 
@@ -61,12 +64,13 @@ export default function MatchResults() {
 
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
       {loading && recs.length === 0 && (
-        <p className="text-sm text-slate-400">Running TF-IDF + semantic matching...</p>
+        <p className="text-sm text-slate-400">Running the matching engine...</p>
       )}
-      {!loading && recs.length === 0 && (
+      {!loading && !error && recs.length === 0 && (
         <div className="card text-sm text-slate-500">
-          No matches computed yet. Make sure you have a profile or uploaded resume, then run the
-          matching engine.
+          No matches yet. <Link to="/resume" className="font-semibold text-brand-600">Upload a resume</Link> or
+          add your skills in your <Link to="/profile" className="font-semibold text-brand-600">profile</Link>,
+          then run the matching engine.
         </div>
       )}
 
@@ -91,6 +95,7 @@ export default function MatchResults() {
                 <ScoreBadge score={rec.overall_score} />
                 <label className="flex items-center gap-1.5 text-xs text-slate-500">
                   <input type="checkbox" checked={selected.includes(rec.job_id)}
+                         disabled={!selected.includes(rec.job_id) && selected.length >= MAX_COMPARE}
                          onChange={() => toggleSelect(rec.job_id)} />
                   Compare
                 </label>

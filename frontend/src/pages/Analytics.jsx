@@ -34,11 +34,13 @@ export default function Analytics() {
   if (!stats) return <p className="text-sm text-slate-400">Loading analytics...</p>;
 
   const statusData = Object.entries(stats.application_status_distribution || {})
-    .map(([status, count]) => ({ name: status, count }))
+    .map(([status, count]) => ({ status, name: status[0].toUpperCase() + status.slice(1), count }))
     .filter((d) => d.count > 0);
 
-  const scoreData = matches.slice(0, 8).map((m, i) => ({
-    name: m.job_title ? `${m.job_title.slice(0, 18)}...` : `Match ${i + 1}`,
+  const scoreData = matches.slice(0, 8).map((m) => ({
+    id: m.job_id,
+    name: m.job_title.length > 18 ? `${m.job_title.slice(0, 17).trim()}…` : m.job_title,
+    title: m.job_title,
     score: m.overall_score,
   }));
 
@@ -74,7 +76,7 @@ export default function Analytics() {
                 <Pie data={statusData} dataKey="count" nameKey="name"
                      cx="50%" cy="50%" outerRadius={90} label>
                   {statusData.map((entry) => (
-                    <Cell key={entry.name} fill={STATUS_COLORS[entry.name] || '#64748b'} />
+                    <Cell key={entry.name} fill={STATUS_COLORS[entry.status] || '#64748b'} />
                   ))}
                 </Pie>
                 <Tooltip />
@@ -93,8 +95,9 @@ export default function Analytics() {
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={scoreData} layout="vertical" margin={{ left: 8 }}>
                 <XAxis type="number" domain={[0, 100]} />
-                <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <YAxis type="category" dataKey="id" width={110}
+                       tickFormatter={(id) => scoreData.find((d) => d.id === id)?.name} tick={{ fontSize: 11 }} />
+                <Tooltip labelFormatter={(id) => scoreData.find((d) => d.id === id)?.title} />
                 <Bar dataKey="score" fill="#3b82f6" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>

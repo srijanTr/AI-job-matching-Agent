@@ -20,23 +20,24 @@ export default function SkillGap() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    api.get('/jobs', { params: { page_size: 50 } })
+    api.get('/jobs', { params: { page_size: 100 } })
       .then(({ data }) => setJobs(data.items))
       .catch((err) => setError(errorMessage(err)));
   }, []);
 
   const analyze = async () => {
+    if (!selectedJob && !targetRole.trim()) {
+      setError('Choose a job or type a target role first.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const payload = selectedJob ? { job_id: Number(selectedJob) } : { target_role: targetRole };
-      if (!selectedJob && !targetRole.trim()) {
-        setError('Choose a job or type a target role first.');
-        return;
-      }
       const { data } = await api.post('/skills/gap-analysis', payload);
       setResult(data);
     } catch (err) {
+      setResult(null);
       setError(errorMessage(err));
     } finally {
       setLoading(false);
@@ -44,18 +45,15 @@ export default function SkillGap() {
   };
 
   const setProgress = async (skill, status) => {
-    if (!result) return;
+    setError('');
     try {
       await api.post('/skills/progress', {
         skill_gap_id: result.skill_gap_id, skill, status,
       });
-      setResult({
-        ...result,
-        progress: [
-          ...(result.progress || []).filter((p) => p.skill !== skill),
-          { skill, status },
-        ],
-      });
+      setResult((prev) => ({
+        ...prev,
+        progress: [...prev.progress.filter((p) => p.skill !== skill), { skill, status }],
+      }));
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -137,9 +135,14 @@ export default function SkillGap() {
                   </li>
                 ))}
                 {result.missing_skills.length === 0 && (
-                  <li className="text-sm text-emerald-600">You already have all required skills!</li>
+                  <li className="text-sm text-emerald-600">No required skill is completely missing.</li>
                 )}
               </ul>
+              {result.partial_skills.length > 0 && (
+                <p className="text-sm text-slate-500">
+                  Partly covered by a related skill: {result.partial_skills.join(', ')}
+                </p>
+              )}
             </div>
 
             <div className="card space-y-4">
@@ -155,7 +158,7 @@ export default function SkillGap() {
                       {week.resources.map((r, i) => (
                         <a key={i} href={r.url} target="_blank" rel="noreferrer"
                            className="badge bg-brand-50 text-brand-700 hover:underline">
-                          {r.title.length > 40 ? `${r.title.slice(0, 40)}...` : r.title}
+                          {r.title}
                         </a>
                       ))}
                     </div>

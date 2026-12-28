@@ -101,19 +101,46 @@ def similarity_batch(reference: str, candidates: list[str]) -> list[float]:
     return [round(max(0.0, float(s)), 4) for s in sims]
 
 
+def job_similarities(resume_text: str, jobs: list[dict]) -> list[float]:
+    """Similarity of one resume to each job.
+
+    TF-IDF weights depend on the whole set of jobs, so every score has to be
+    computed against the same set to be comparable.
+    """
+    if not jobs:
+        return []
+    return similarity_batch(
+        resume_text, [f"{j.get('title', '')} {j.get('description', '')}" for j in jobs])
+
+
 # ---------------------------------------------------------------------------
 # Skill matching (exact / partial / missing)
 # ---------------------------------------------------------------------------
 
+def canonical_skill(name: str) -> str:
+    """The taxonomy's spelling: 'reactjs' -> 'React'.  Unknown skills stay as typed."""
+    known = skill_info(name)
+    return known["name"] if known else name.strip()
+
+
+def merge_skills(*lists: list[str]) -> list[str]:
+    """Combine skill lists, counting different spellings of a skill once."""
+    merged: dict[str, str] = {}
+    for name in (canonical_skill(s) for skills in lists for s in skills or []):
+        if name:
+            merged.setdefault(name.lower(), name)
+    return sorted(merged.values(), key=str.lower)
+
+
 def compare_skills(candidate_skills: list[str], required_skills: list[str]) -> dict:
     """Compare skill lists.  Partial match = one skill name token-overlaps
     another (e.g. 'python' vs 'python scripting') or alias proximity."""
-    cand_norm = {normalize_skill_name(s) for s in candidate_skills}
+    cand_norm = {normalize_skill_name(canonical_skill(s)) for s in candidate_skills}
     cand_tokens = {tok for s in cand_norm for tok in s.split()}
     matched, partial, missing = [], [], []
 
     for req in required_skills:
-        req_norm = normalize_skill_name(req)
+        req_norm = normalize_skill_name(canonical_skill(req))
         if req_norm in cand_norm:
             matched.append(req)
             continue
@@ -212,7 +239,8 @@ def _score_location(pref_locations: list, pref_mode: str | None,
         reasons.append("remote role (broadly accessible)")
     if not reasons:
         reasons.append("no explicit location/work-mode preference match found")
-    return score, "; ".join(reasons) + "."
+    text = "; ".join(reasons)
+    return score, f"{text[0].upper()}{text[1:]}."
 
 
 # ---------------------------------------------------------------------------
@@ -295,8 +323,8 @@ def compute_match(
 def _build_explanation(overall: float, skill_cmp: dict, components: dict) -> str:
     matched = ", ".join(skill_cmp["matched"][:8]) or "none"
     missing = ", ".join(skill_cmp["missing"][:8]) or "none"
-    parts = " x ".join(
-        f"{name} {c['score']:.0%}x{c['weight']:.0%}" for name, c in components.items()
+    parts = ", ".join(
+        f"{name.replace('_', ' ')} {c['score']:.0%} x {c['weight']:.0%}" for name, c in components.items()
     )
     return (
         f"Overall compatibility: {overall}/100. "

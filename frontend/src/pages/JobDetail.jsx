@@ -6,7 +6,7 @@ import {
   GraduationCap, MapPin, Target, ExternalLink,
 } from 'lucide-react';
 import ScoreBadge from '../components/ScoreBadge';
-import api, { errorMessage } from '../services/api';
+import api, { errorMessage, today } from '../services/api';
 
 const COMPONENT_LABELS = {
   technical_skills: 'Technical Skills (40%)',
@@ -24,10 +24,23 @@ export default function JobDetail() {
   const [similar, setSimilar] = useState([]);
   const [error, setError] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    api.get(`/jobs/${id}`).then(({ data }) => setJob(data)).catch((err) => setError(errorMessage(err)));
-    api.get(`/jobs/${id}/similar`).then(({ data }) => setSimilar(data.items)).catch(() => {});
+    // "Similar Opportunities" links here too, so clear the previous job first.
+    let cancelled = false;
+    setJob(null);
+    setMatch(null);
+    setSimilar([]);
+    setError('');
+    setNotice('');
+    api.get(`/jobs/${id}`)
+      .then(({ data }) => { if (!cancelled) setJob(data); })
+      .catch((err) => { if (!cancelled) setError(errorMessage(err)); });
+    api.get(`/jobs/${id}/similar`)
+      .then(({ data }) => { if (!cancelled) setSimilar(data.items); })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [id]);
 
   const runMatch = async () => {
@@ -55,15 +68,17 @@ export default function JobDetail() {
   };
 
   const trackApplication = async (status) => {
+    setError('');
+    setNotice('');
     try {
       await api.post('/applications', {
         company_name: job.company?.name || 'Unknown',
         job_title: job.title,
         job_id: job.id,
         status,
-        applied_date: new Date().toISOString().slice(0, 10),
+        applied_date: status === 'saved' ? null : today(),
       });
-      alert(`Added to tracker as "${status}".`);
+      setNotice(`Added to your applications as "${status}".`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -91,7 +106,7 @@ export default function JobDetail() {
               <span className="flex items-center gap-1"><Building2 size={15} /> {job.company?.name}</span>
               <span className="flex items-center gap-1"><MapPin size={15} /> {job.location || 'Not specified'}</span>
               <span className="badge bg-slate-100 capitalize">{job.work_mode}</span>
-              <span className="badge bg-slate-100">{job.employment_type}</span>
+              <span className="badge bg-slate-100 capitalize">{job.employment_type}</span>
             </p>
           </div>
           <div className="flex gap-2">
@@ -112,10 +127,11 @@ export default function JobDetail() {
             <GraduationCap size={16} className="text-slate-400" />
             {job.required_education || 'Education not specified'}
           </p>
-          <p className="text-slate-600">Experience: {job.min_experience_years}+ yr(s)</p>
+          <p className="text-slate-600">Experience: {job.min_experience_years ? `${job.min_experience_years}+ yr(s)` : 'Open to freshers'}</p>
           {job.application_deadline && (
             <p className="flex items-center gap-2 text-slate-600">
-              <CalendarClock size={16} className="text-slate-400" /> Apply by {job.application_deadline}
+              <CalendarClock size={16} className="text-slate-400" />
+              {job.is_expired ? 'Closed on' : 'Apply by'} {job.application_deadline}
             </p>
           )}
         </div>
@@ -204,6 +220,11 @@ export default function JobDetail() {
               <button className="btn-secondary" onClick={() => trackApplication('saved')}>Track as Saved</button>
               <Link to={`/skills?job_id=${job.id}`} className="btn-secondary">Skill Gap for this Role</Link>
             </div>
+            {notice && (
+              <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                {notice} <Link to="/applications" className="font-semibold underline">Open tracker</Link>
+              </p>
+            )}
           </>
         ) : (
           <p className="text-sm text-slate-400">

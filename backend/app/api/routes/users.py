@@ -20,6 +20,12 @@ ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_PICTURE_BYTES = 2 * 1024 * 1024  # 2 MB
 
 
+def _is_image(content: bytes) -> bool:
+    """Check the first bytes, because the file name can say anything."""
+    return (content.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n"))
+            or (content[:4] == b"RIFF" and content[8:12] == b"WEBP"))
+
+
 def _profile_out(user: User) -> ProfileOut:
     profile: UserProfile = user.profile or UserProfile(user_id=user.id)
     return ProfileOut(
@@ -76,7 +82,9 @@ def update_profile(
         db.flush()
 
     for field, value in data.items():
-        if field in {"full_name", "phone"} or value is None:
+        if field in {"full_name", "phone"}:
+            continue
+        if value is None and not UserProfile.__table__.c[field].nullable:
             continue
         setattr(profile, field, value)
 
@@ -99,22 +107,19 @@ async def upload_profile_picture(
             detail=f"Unsupported image type '{suffix}'. Allowed: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}",
         )
 
+    content = file.file.read(MAX_PICTURE_BYTES + 1)
+    if len(content) > MAX_PICTURE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds the 2 MB limit.")
+    if not content:
+        raise HTTPException(status_code=422, detail="Uploaded image is empty.")
+    if not _is_image(content):
+        raise HTTPException(status_code=415, detail="This file is not a JPG, PNG or WEBP image.")
+
     profile_dir = settings.upload_dir / "profiles"
     profile_dir.mkdir(parents=True, exist_ok=True)
     stored = profile_dir / f"user{current_user.id}_{uuid.uuid4().hex}{suffix}"
 
-    size = 0
-    with open(stored, "wb") as out:
-        while chunk := file.file.read(1024 * 1024):
-            size += len(chunk)
-            if size > MAX_PICTURE_BYTES:
-                out.close()
-                stored.unlink(missing_ok=True)
-                raise HTTPException(status_code=413, detail="Image exceeds the 2 MB limit.")
-            out.write(chunk)
-    if size == 0:
-        stored.unlink(missing_ok=True)
-        raise HTTPException(status_code=422, detail="Uploaded image is empty.")
+    stored.write_bytes(content)
 
     user = db.get(User, current_user.id)
     old_picture = user.profile_picture
@@ -159,8 +164,9 @@ def delete_account(
 ):
     """Delete the user's account and all associated data (cascade)."""
     user = db.get(User, current_user.id)
-    if user.profile_picture:
-        Path(user.profile_picture).unlink(missing_ok=True)
+    files = [resume.stored_path for resume in user.resumes] + [user.profile_picture]
     db.delete(user)  # relationships cascade to profile, resumes, matches, etc.
     db.commit()
+    for path in filter(None, files):
+        Path(path).unlink(missing_ok=True)
     return {"message": "Account and all associated data deleted."}

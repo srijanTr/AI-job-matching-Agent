@@ -22,12 +22,17 @@ if os.getenv("SKIP_DOTENV") != "1":
     load_dotenv(PROJECT_ROOT / "backend" / ".env", override=True)
 
 
+DEV_SECRET_KEY = "dev-only-insecure-key-never-use-this-in-production"
+
+
 class Settings:
     """Central, environment-driven settings object."""
 
     def __init__(self) -> None:
         self.env: str = os.getenv("ENV", "development")
-        self.secret_key: str = os.getenv("SECRET_KEY", "dev-only-insecure-key")
+        self.secret_key: str = os.getenv("SECRET_KEY", "").strip() or DEV_SECRET_KEY
+        if self.env == "production" and self.secret_key == DEV_SECRET_KEY:
+            raise RuntimeError("Set SECRET_KEY to a long random string in production.")
         self.jwt_algorithm: str = "HS256"
         self.access_token_expire_minutes: int = int(
             os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440")
@@ -53,8 +58,8 @@ class Settings:
             for e in os.getenv("ALLOWED_RESUME_EXTENSIONS", ".pdf,.docx").split(",")
             if e.strip()
         )
-        self.upload_dir: Path = (
-            PROJECT_ROOT / "backend" / "storage" / "uploads"
+        self.upload_dir: Path = Path(
+            os.getenv("UPLOAD_DIR") or PROJECT_ROOT / "backend" / "storage" / "uploads"
         )
 
         # Generative AI (optional).  Empty key => labeled demo/fallback mode.

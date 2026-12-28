@@ -52,6 +52,8 @@ def password_strength_issues(password: str) -> list[str]:
     issues: list[str] = []
     if len(password) < 8:
         issues.append("Password must be at least 8 characters long.")
+    if len(password.encode("utf-8")) > 72:  # the most bcrypt can hash
+        issues.append("Password must be at most 72 characters long.")
     if not any(c.isalpha() for c in password):
         issues.append("Password must contain at least one letter.")
     if not any(c.isdigit() for c in password):

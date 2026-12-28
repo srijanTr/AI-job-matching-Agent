@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 os.environ["SKIP_DOTENV"] = "1"  # ignore the developer's .env files
+_uploads = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+os.environ["UPLOAD_DIR"] = _uploads.name  # keep test files out of the real folder
 os.environ["DATABASE_URL"] = "sqlite:///./test_jobagent.db"
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789abcdef"
 os.environ["LLM_API_KEY"] = ""  # force deterministic demo mode in tests
