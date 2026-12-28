@@ -72,6 +72,8 @@ uvicorn app.main:app --reload --port 8000
 - Default admin: `admin@example.com` / `Admin@12345` (change via `.env` before seeding)
 
 ### 2. Frontend
+Needs Node.js 22.12 or newer (or 20.19+).
+
 ```bash
 cd frontend
 npm install

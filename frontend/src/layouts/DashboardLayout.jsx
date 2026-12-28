@@ -58,8 +58,8 @@ export default function DashboardLayout() {
   if (role === 'admin') items.push({ to: '/admin', label: 'Admin', icon: Shield });
 
   const handleLogout = async () => {
+    navigate('/'); // leave first, or the login check sends us to /login
     await logout();
-    navigate('/');
   };
 
   const sidebar = (
