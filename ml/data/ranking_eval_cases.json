@@ -1,0 +1,220 @@
+{
+  "note": "Hand-written synthetic candidates. 'relevant_jobs' was labelled by judgement before the ranker was run; it is not hiring data.",
+  "cases": [
+    {
+      "id": "python_backend_fresher",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Backend developer. Skills: Python, FastAPI, SQL, PostgreSQL, Git, Docker, REST API, Object Oriented Programming.",
+      "projects": [
+        "REST API for a library in FastAPI and PostgreSQL",
+        "Dockerized Python task queue"
+      ],
+      "relevant_jobs": [
+        "Junior Python Backend Developer",
+        "Graduate Trainee Engineer - Python"
+      ]
+    },
+    {
+      "id": "react_frontend_dev",
+      "degree": "Bachelor's",
+      "years_of_experience": 1,
+      "resume_text": "Frontend developer. Skills: React, JavaScript, TypeScript, Tailwind CSS, HTML, CSS, Git. Writes unit tests with Jest.",
+      "projects": [
+        "Shopping cart in React and TypeScript",
+        "Portfolio site with Tailwind CSS"
+      ],
+      "relevant_jobs": [
+        "Frontend React Developer",
+        "Full Stack Developer (MERN)"
+      ]
+    },
+    {
+      "id": "ml_student",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Machine learning student. Skills: Python, Pandas, NumPy, Scikit-learn, Statistics, Machine Learning, Data Analysis.",
+      "projects": [
+        "House price regression with Scikit-learn",
+        "Customer churn model in Python"
+      ],
+      "relevant_jobs": [
+        "Machine Learning Intern",
+        "Data Analyst"
+      ]
+    },
+    {
+      "id": "mern_developer",
+      "degree": "Bachelor's",
+      "years_of_experience": 2,
+      "resume_text": "Full stack developer. Skills: MongoDB, Express, React, Node.js, JavaScript, REST API, Git, Docker.",
+      "projects": [
+        "Chat app with Node.js and MongoDB",
+        "Blog platform in React"
+      ],
+      "relevant_jobs": [
+        "Full Stack Developer (MERN)",
+        "Frontend React Developer"
+      ]
+    },
+    {
+      "id": "sql_analyst",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Analyst who builds dashboards. Skills: SQL, Power BI, Tableau, Statistics, Data Visualization, Data Analysis, Communication, Python.",
+      "projects": [
+        "Sales dashboard in Power BI",
+        "Survey analysis with SQL"
+      ],
+      "relevant_jobs": [
+        "Data Analyst"
+      ]
+    },
+    {
+      "id": "devops_engineer",
+      "degree": "Bachelor's",
+      "years_of_experience": 4,
+      "resume_text": "DevOps engineer. Skills: Docker, Kubernetes, CI/CD, AWS, Linux, Terraform. Automates deployment pipelines.",
+      "projects": [
+        "Kubernetes cluster on AWS",
+        "CI/CD pipeline for microservices"
+      ],
+      "relevant_jobs": [
+        "DevOps Engineer"
+      ]
+    },
+    {
+      "id": "nlp_engineer",
+      "degree": "Master's",
+      "years_of_experience": 3,
+      "resume_text": "NLP engineer. Skills: Python, PyTorch, NLP, Deep Learning, LLM, Machine Learning, embeddings and semantic search.",
+      "projects": [
+        "Document search with embeddings",
+        "Fine-tuned transformer in PyTorch"
+      ],
+      "relevant_jobs": [
+        "AI/ML Engineer - NLP"
+      ]
+    },
+    {
+      "id": "java_developer",
+      "degree": "Bachelor's",
+      "years_of_experience": 2,
+      "resume_text": "Backend engineer. Skills: Java, Spring Boot, PostgreSQL, Data Structures, Algorithms, Testing, microservices.",
+      "projects": [
+        "Order service in Spring Boot",
+        "Java inventory system"
+      ],
+      "relevant_jobs": [
+        "Software Engineer - Java"
+      ]
+    },
+    {
+      "id": "cs_graduate_python",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Fresh graduate. Skills: Python, SQL, Git, Object Oriented Programming. Academic projects in Python.",
+      "projects": [
+        "Student records app in Python",
+        "Quiz game using OOP"
+      ],
+      "relevant_jobs": [
+        "Graduate Trainee Engineer - Python",
+        "Junior Python Backend Developer"
+      ]
+    },
+    {
+      "id": "it_support",
+      "degree": "Diploma",
+      "years_of_experience": 1,
+      "resume_text": "IT support technician. Skills: Linux, Computer Networks, SQL, Communication. Troubleshoots servers and networking.",
+      "projects": [
+        "Office network setup",
+        "Linux server monitoring scripts"
+      ],
+      "relevant_jobs": [
+        "Cloud Support Associate"
+      ]
+    },
+    {
+      "id": "java_fresher",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Fresher. Skills: Java, Data Structures, Algorithms, SQL, Object Oriented Programming.",
+      "projects": [
+        "Banking app in Java",
+        "Library system in Java"
+      ],
+      "relevant_jobs": [
+        "Software Engineer - Java"
+      ]
+    },
+    {
+      "id": "data_scientist",
+      "degree": "Master's",
+      "years_of_experience": 2,
+      "resume_text": "Data scientist. Skills: Python, Machine Learning, Deep Learning, TensorFlow, Pandas, Statistics, NLP.",
+      "projects": [
+        "Sentiment classifier with NLP",
+        "Demand forecasting in Python"
+      ],
+      "relevant_jobs": [
+        "AI/ML Engineer - NLP",
+        "Machine Learning Intern"
+      ]
+    },
+    {
+      "id": "cloud_beginner",
+      "degree": "Bachelor's",
+      "years_of_experience": 0,
+      "resume_text": "Cloud enthusiast. Skills: Linux, AWS, Python, Computer Networks, Communication. Basic Bash scripting.",
+      "projects": [
+        "Static website on AWS",
+        "Linux backup script in Python"
+      ],
+      "relevant_jobs": [
+        "Cloud Support Associate"
+      ]
+    },
+    {
+      "id": "ui_designer_coder",
+      "degree": "Bachelor's",
+      "years_of_experience": 1,
+      "resume_text": "Builds responsive interfaces. Skills: HTML, CSS, JavaScript, React, Figma, Git.",
+      "projects": [
+        "Landing pages in HTML and CSS",
+        "React component library"
+      ],
+      "relevant_jobs": [
+        "Frontend React Developer"
+      ]
+    },
+    {
+      "id": "django_developer",
+      "degree": "Bachelor's",
+      "years_of_experience": 1,
+      "resume_text": "Web developer. Skills: Python, Django, PostgreSQL, REST API, Git, SQL, Docker.",
+      "projects": [
+        "Django e-commerce API",
+        "Booking system with PostgreSQL"
+      ],
+      "relevant_jobs": [
+        "Junior Python Backend Developer",
+        "Graduate Trainee Engineer - Python"
+      ]
+    },
+    {
+      "id": "bi_reporting",
+      "degree": "Bachelor's",
+      "years_of_experience": 1,
+      "resume_text": "Reporting specialist who turns raw data into insights for stakeholders. Skills: SQL, Excel, Tableau, Data Visualization, Communication.",
+      "projects": [
+        "Monthly KPI report in Tableau",
+        "Excel cost tracker"
+      ],
+      "relevant_jobs": [
+        "Data Analyst"
+      ]
+    }
+  ]
+}

@@ -24,17 +24,16 @@ from app.core.config import settings
 from app.ai.text_utils import clean_text, tokenize
 from app.ai.text_utils import normalize_skill as normalize_skill_name
 
-# Degree levels for education compatibility (higher = more advanced).
-DEGREE_LEVELS = {
-    "High School": 1,
-    "Diploma": 2,
-    "Bachelor's": 3,
-    "Master's": 4,
-    "MBA": 4,
-    "PhD": 5,
-}
-
-DEFAULT_EDUCATION_LEVEL = 1  # assume bachelor's-equivalent baseline for fresher scoring
+# Degree levels (higher = more advanced) and how each is written in job posts
+# and profiles.  "Bachelor's or Master's" lists alternatives, so the LOWEST
+# level mentioned is the actual requirement.
+EDUCATION_PATTERNS = [
+    (re.compile(r"\bhigh school\b|\b12th\b|\bclass xii\b"), 1),
+    (re.compile(r"\bdiploma\b"), 2),
+    (re.compile(r"\bbachelor|\bb\.?\s?tech\b|\bb\.?sc\b|\bb\.\s?e\b|\bbca\b|\bundergraduate\b"), 3),
+    (re.compile(r"\bmaster|\bm\.?\s?tech\b|\bm\.?sc\b|\bm\.\s?e\b|\bmca\b|\bmba\b|\bpostgraduate\b"), 4),
+    (re.compile(r"\bph\.?\s?d\b|\bdoctorate\b"), 5),
+]
 
 SEMANTIC_WEIGHT = 0.5  # blend of TF-IDF and (optional) embedding similarity
 
@@ -139,19 +138,28 @@ def _score_skills(skill_cmp: dict, total_required: int) -> float:
     return round(earned / total_required, 4)
 
 
+def _education_levels(text: str | None) -> list[int]:
+    """Every degree level mentioned in free text such as "B.Tech or M.Tech"."""
+    lowered = (text or "").lower()
+    return [level for pattern, level in EDUCATION_PATTERNS if pattern.search(lowered)]
+
+
 def _score_education(candidate_degree: str | None, required_education: str | None) -> tuple[float, str]:
     required_text = (required_education or "").lower()
-    if not required_text or "any" in required_text:
+    if not required_text:
         return 1.0, "No specific education requirement listed."
 
-    required_level = DEFAULT_EDUCATION_LEVEL
-    for keyword, label in DEGREE_LEVELS.items():
-        if keyword.lower() in required_text:
-            required_level = max(required_level, label)
-    if "master" in required_text:
-        required_level = max(required_level, DEGREE_LEVELS["Master's"])
+    accepted_levels = _education_levels(required_text)
+    if not accepted_levels:
+        return 1.0, f"No specific degree level found in the requirement ({required_education})."
+    required_level = min(accepted_levels)
 
-    candidate_level = DEGREE_LEVELS.get(candidate_degree or "", DEFAULT_EDUCATION_LEVEL)
+    # Profiles may hold a parsed label ("Bachelor's") or free text ("B.Tech CSE").
+    candidate_levels = _education_levels(candidate_degree)
+    if not candidate_levels:
+        # Unknown is not the same as unqualified: stay neutral and say so.
+        return 0.5, "Degree not found in your profile or resume; add it for an accurate score."
+    candidate_level = max(candidate_levels)
     if candidate_level >= required_level:
         return 1.0, f"Candidate degree meets or exceeds the requirement ({required_education})."
     if candidate_level == required_level - 1:

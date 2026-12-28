@@ -1,8 +1,10 @@
 """Matching engine unit tests - pure algorithm, no HTTP."""
 from __future__ import annotations
 
+import pytest
+
 from app.ai.matcher import (
-    WEIGHTS, compare_skills, compute_match, semantic_similarity, similarity_batch,
+    WEIGHTS, _score_education, compare_skills, compute_match, semantic_similarity, similarity_batch,
 )
 
 CANDIDATE = {
@@ -103,3 +105,24 @@ def test_explanation_and_recommendations_present():
     assert result["explanation"]
     assert result["recommendations"]
     assert "not guaranteed" in result["disclaimer"]
+
+
+@pytest.mark.parametrize("degree, required, expected", [
+    ("Bachelor's", "Bachelor's or Master's degree", 1.0),  # alternatives: lowest is enough
+    ("B.Tech CSE", "Bachelor's degree", 1.0),              # free-text degree is understood
+    ("Bachelor's", "Master's preferred", 0.5),
+    ("High School", "Bachelor's in any discipline", 0.0),  # "any" is not "no requirement"
+    ("High School", "Any graduate stream", 1.0),
+    (None, "Bachelor's degree", 0.5),                      # unknown is neutral, not a fail
+])
+def test_education_score(degree, required, expected):
+    assert _score_education(degree, required)[0] == expected
+
+
+def test_ranking_quality_does_not_regress():
+    from evaluation.ranking_eval import evaluate, rank_with_engine
+
+    result = evaluate(rank_with_engine)
+    assert result["cases"] == 16
+    assert result["hit_at_1"] >= 0.9
+    assert result["recall_at_3"] >= 0.9

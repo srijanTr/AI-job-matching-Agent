@@ -1,6 +1,6 @@
 """Agent orchestrator.
 
-Coordinates the six agents and passes structured results between them.
+Coordinates the agents and passes structured results between them.
 Every API-level AI feature goes through this orchestrator so agent
 boundaries stay clean and testable.
 """
@@ -10,6 +10,7 @@ from app.agents.agents import (
     CareerGuidanceAgent, InterviewPreparationAgent, JobMatchingAgent,
     JobRecommendationAgent, ResumeAnalysisAgent, ResumeOptimizationAgent,
 )
+from app.agents.assistant import AssistantResult, CareerAssistantAgent, Toolbox
 
 
 class AgentOrchestrator:
@@ -22,6 +23,7 @@ class AgentOrchestrator:
         self.career_agent = CareerGuidanceAgent()
         self.optimization_agent = ResumeOptimizationAgent()
         self.interview_agent = InterviewPreparationAgent()
+        self.assistant_agent = CareerAssistantAgent()
 
     # -- Resume pipeline: analysis -> (optionally) optimization guidance ----
     def analyze_resume(self, resume_text: str) -> dict:
@@ -41,6 +43,10 @@ class AgentOrchestrator:
 
     def career_guidance(self, candidate: dict, question: str = "") -> dict:
         return self.career_agent.guide(candidate, question)
+
+    def answer_question(self, toolbox: Toolbox, history: list[dict],
+                        question: str) -> AssistantResult:
+        return self.assistant_agent.run(toolbox, history, question)
 
     def improve_resume(self, resume_text: str, job: dict | None = None,
                        bullet: str = "") -> dict:

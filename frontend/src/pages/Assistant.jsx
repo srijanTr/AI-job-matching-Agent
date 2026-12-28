@@ -1,5 +1,6 @@
 /** AI Career Assistant: conversational UI with history + follow-ups. */
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Bot, Send, User } from 'lucide-react';
 import api, { errorMessage } from '../services/api';
 
@@ -36,7 +37,10 @@ export default function Assistant() {
     setLoading(true);
     try {
       const { data } = await api.post('/ai/chat', { message });
-      setMessages((prev) => [...prev, { role: 'assistant', content: data.reply, mode: data.mode }]);
+      setMessages((prev) => [...prev, {
+        role: 'assistant', content: data.reply, mode: data.mode, tools: data.tools_used,
+        jobs: data.recommended_jobs, nextSteps: data.next_steps,
+      }]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -74,6 +78,24 @@ export default function Assistant() {
                   : 'bg-slate-100 text-slate-700'
               }`}>
                 {m.content}
+                {m.nextSteps?.length > 0 && (
+                  <ul className="mt-2 list-disc pl-4">
+                    {m.nextSteps.map((step) => <li key={step}>{step}</li>)}
+                  </ul>
+                )}
+                {m.jobs?.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {m.jobs.map((job) => (
+                      <Link key={job.job_id} to={`/jobs/${job.job_id}`}
+                            className="rounded-lg bg-white px-2 py-1 text-xs text-brand-600 hover:underline">
+                        {job.title}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                {m.tools?.length > 0 && (
+                  <span className="mt-1 block text-[10px] opacity-60">Tools used: {m.tools.join(', ')}</span>
+                )}
                 {m.mode === 'demo' && (
                   <span className="mt-1 block text-[10px] uppercase tracking-wide opacity-60">demo mode</span>
                 )}

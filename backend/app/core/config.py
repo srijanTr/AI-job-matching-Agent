@@ -15,8 +15,11 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 # Load .env from project root first, then backend/.env for local overrides.
-load_dotenv(PROJECT_ROOT / ".env")
-load_dotenv(PROJECT_ROOT / "backend" / ".env", override=True)
+# Tests set SKIP_DOTENV=1 so a developer's .env can never point the test suite
+# at the real database or a paid LLM.
+if os.getenv("SKIP_DOTENV") != "1":
+    load_dotenv(PROJECT_ROOT / ".env")
+    load_dotenv(PROJECT_ROOT / "backend" / ".env", override=True)
 
 
 class Settings:

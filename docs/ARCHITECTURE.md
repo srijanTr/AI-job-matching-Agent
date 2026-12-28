@@ -26,13 +26,13 @@
    Pydantic schemas, auth dependencies, pagination. No business logic.
 2. **Services** (`backend/app/services/`) — orchestration: candidate context
    assembly, match persistence, job search. Transaction boundaries live here.
-3. **Agents** (`backend/app/agents/`) — the six logical AI agents plus an
-   orchestrator. Agents are pure(ish): structured in → structured out, so they
+3. **Agents** (`backend/app/agents/`) — the tool-calling career assistant, six
+   fixed-step modules and an orchestrator. Agents are pure(ish): structured in → structured out, so they
    are unit-testable without HTTP or DB.
 4. **AI layer** (`backend/app/ai/`) — the algorithms: resume parsing, skills
    taxonomy matching, TF-IDF/cosine/semantic similarity, weighted scoring,
    LLM wrapper with fallback.
-5. **Models** (`backend/app/models/`) — 16 normalized SQLAlchemy tables with
+5. **Models** (`backend/app/models/`) — 17 normalized SQLAlchemy tables with
    FKs, indexes, timestamps and cascade rules.
 
 ## Matching algorithm (the core)
@@ -66,14 +66,27 @@ stored or scored.
 | CareerGuidanceAgent | Profile-grounded guidance (LLM or rule fallback) |
 | ResumeOptimizationAgent | Job-keyword gap suggestions for resume bullets |
 | InterviewPreparationAgent | Question selection + answer evaluation |
+| CareerAssistantAgent | LLM chooses tools in a loop (see below) |
+
+### Career assistant loop
+
+1. The question, recent chat history and tool descriptions go to the LLM.
+2. The LLM calls `get_profile`, `search_jobs`, `rank_jobs` or `explain_match`. Arguments are
+   validated with Pydantic; errors are returned to the LLM so it can correct itself.
+3. It ends by calling `submit_answer` (reply, recommended job ids, next steps). Job ids that no
+   tool returned are rejected.
+4. After 6 rounds without an answer, or on an API error, the rule-based reply is used and the
+   reason is logged.
+
+All tools are read-only and bound to the signed-in user; the LLM cannot pass a user id.
 
 `AgentOrchestrator` is the single entry point used by routes; it passes
 structured results between agents (e.g. analysis → matching context).
 
-## Data model (16 tables)
+## Data model (17 tables)
 
 users, user_profiles, resumes, extracted_skills, companies, jobs, job_skills,
-job_matches, saved_jobs, applications, skill_gaps, learning_resources,
+job_matches (one row per user/job), job_views, saved_jobs, applications, skill_gaps, learning_resources,
 chat_history, interview_sessions, notifications, admin_logs.
 
 All user-owned data cascades on user deletion (GDPR-style account deletion).

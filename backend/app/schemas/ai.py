@@ -25,6 +25,9 @@ class ChatResponse(BaseModel):
     reply: str
     mode: str
     context_used: dict
+    tools_used: list[str] = []
+    recommended_jobs: list[dict] = []
+    next_steps: list[str] = []
 
 
 class CareerGuidanceRequest(BaseModel):

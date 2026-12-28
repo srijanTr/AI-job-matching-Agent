@@ -1,15 +1,18 @@
 """AI routes: career assistant chat, career guidance, resume improvement.
 
 The chatbot is grounded in the user's real profile/match data - it never
-invents personal details.  With an LLM key configured, answers are
-generated; otherwise a data-grounded rule-based engine responds (demo mode,
+invents personal details.  With an LLM key configured, a tool-calling agent
+answers; otherwise a data-grounded rule-based engine responds (demo mode,
 clearly labeled).
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
+from app.agents.assistant import AssistantResult
 from app.agents.orchestrator import get_orchestrator
 from app.ai import llm
 from app.core.deps import get_current_user
@@ -22,15 +25,13 @@ from app.schemas.ai import (
     CareerGuidanceRequest, ChatRequest, ChatResponse, ResumeImprovementRequest,
 )
 from app.services import matching_service
+from app.services.assistant_tools import AssistantToolbox
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
-SYSTEM_PROMPT = (
-    "You are the AI Job Matching Agent's career assistant. Answer using ONLY "
-    "the candidate context provided below. If the answer is not in the "
-    "context, say so and suggest where the user can find it in the app. "
-    "Never invent personal details. Be concise and practical."
-)
+logger = logging.getLogger(__name__)
+
+HISTORY_MESSAGES = 10
 
 
 def _build_context(db: Session, user: User) -> dict:
@@ -110,8 +111,23 @@ def _rule_based_reply(question: str, context: dict) -> str:
             "I can answer from your real profile data. Try asking: which jobs suit my profile, "
             "why a job's match score is low, which skills to learn, or how to improve my resume."
         )
-    lines.append("(Demo mode: set LLM_API_KEY in .env for full conversational AI.)")
+    lines.append(
+        "(Demo mode: the AI service could not answer, see the server log.)" if llm.is_enabled()
+        else "(Demo mode: set LLM_API_KEY in .env for full conversational AI.)"
+    )
     return "\n".join(lines)
+
+
+def _recent_history(db: Session, user_id: int) -> list[dict]:
+    """Earlier turns, oldest first.  Call before storing the new question."""
+    rows = (
+        db.query(ChatHistory)
+        .filter(ChatHistory.user_id == user_id)
+        .order_by(ChatHistory.id.desc())
+        .limit(HISTORY_MESSAGES)
+        .all()
+    )
+    return [{"role": r.role, "content": r.content} for r in reversed(rows)]
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -120,34 +136,34 @@ def chat(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    context = _build_context(db, current_user)
-    db.add(ChatHistory(user_id=current_user.id, role="user", content=payload.message))
-
-    history = (
-        db.query(ChatHistory)
-        .filter(ChatHistory.user_id == current_user.id)
-        .order_by(ChatHistory.created_at.desc())
-        .limit(10)
-        .all()
-    )
-    history_text = "\n".join(f"{h.role}: {h.content}" for h in reversed(history))
-
+    """Answer with the tool-calling agent, or with rules when no LLM is usable."""
+    result: AssistantResult | None = None
     if llm.is_enabled():
-        user_prompt = (
-            f"Candidate context (real data): {context}\n\n"
-            f"Conversation so far:\n{history_text}\n\n"
-            f"User question: {payload.message}"
-        )
-        fallback = _rule_based_reply(payload.message, context)
-        result = llm.generate(SYSTEM_PROMPT, user_prompt, fallback)
-        reply, mode = result["text"], result["mode"]
-    else:
-        reply, mode = _rule_based_reply(payload.message, context), "demo"
+        try:
+            result = get_orchestrator().answer_question(
+                AssistantToolbox(db, current_user),
+                _recent_history(db, current_user.id),
+                payload.message,
+            )
+        except llm.LLMUnavailableError as exc:
+            logger.warning("Career assistant fell back to rules: %s", exc)
 
-    db.add(ChatHistory(user_id=current_user.id, role="assistant", content=reply,
-                       context_used={"mode": mode}))
+    mode = "llm" if result else "demo"
+    if result is None:
+        result = AssistantResult(
+            reply=_rule_based_reply(payload.message, _build_context(db, current_user))
+        )
+
+    context_used = {"mode": mode, "tools": result.tools_used}
+    db.add(ChatHistory(user_id=current_user.id, role="user", content=payload.message))
+    db.flush()  # keep the question's id below the answer's
+    db.add(ChatHistory(user_id=current_user.id, role="assistant", content=result.reply,
+                       context_used=context_used))
     db.commit()
-    return ChatResponse(reply=reply, mode=mode, context_used={"keys": sorted(context.keys())})
+    return ChatResponse(
+        reply=result.reply, mode=mode, context_used=context_used, tools_used=result.tools_used,
+        recommended_jobs=result.recommended_jobs, next_steps=result.next_steps,
+    )
 
 
 @router.get("/chat/history")
@@ -159,7 +175,7 @@ def chat_history(
     rows = (
         db.query(ChatHistory)
         .filter(ChatHistory.user_id == current_user.id)
-        .order_by(ChatHistory.created_at.asc())
+        .order_by(ChatHistory.id.asc())
         .limit(limit)
         .all()
     )

@@ -17,13 +17,13 @@ missing skills, and prepare for interviews.
 | **Job Matching Engine** | TF-IDF + cosine similarity, optional Sentence-Transformer embeddings, weighted scoring (skills 40%, education 15%, experience 15%, projects 10%, role 10%, location 10%), full explainability |
 | **Recommendations** | Ranked personalized job list, filters, bookmarks, similar-job suggestions |
 | **Skill Gap Analysis** | Missing/partial/matched skills, priority classification, weekly learning roadmaps, progress tracking |
-| **Career Assistant** | Chatbot grounded in your real profile + match data (never invents details) |
+| **Career Assistant** | Tool-calling LLM agent: it chooses which tools to run (profile, job search, ranking, match explanation) and returns a validated JSON answer. Rule-based replies when no LLM is configured |
 | **Resume Optimizer** | Job-specific keyword suggestions and bullet improvement |
 | **Interview Prep** | Curated question bank, answer evaluation (relevance/coverage heuristic), voice input via Web Speech API |
 | **Application Tracker** | Kanban board: Saved, Applied, Assessment, Interview, Offer / Rejected, notes, follow-up dates |
 | **Analytics** | All charts computed from real database records (Recharts) |
 | **Admin Dashboard** | User management, job CRUD, system analytics, duplicate-job detection |
-| **Multi-Agent AI** | 6 real agents (Resume, Matching, Recommendation, Career Guidance, Resume Optimization, Interview) + orchestrator |
+| **Agents** | 1 tool-calling LLM agent (Career Assistant) and 6 fixed-step modules (Resume, Matching, Recommendation, Career Guidance, Resume Optimization, Interview) behind one orchestrator |
 
 ### Honesty guarantees
 - Compatibility scores are **estimates**, clearly disclaimed as not-guaranteed hiring probabilities.
@@ -41,7 +41,7 @@ missing skills, and prepare for interviews.
 - **Database:** PostgreSQL (Docker) / SQLite (zero-setup local default)
 - **AI/ML:** scikit-learn (TF-IDF, cosine similarity), NumPy, optional Sentence-Transformers
 - **Generative AI:** any OpenAI-compatible API via `LLM_API_KEY` env var
-- **Testing:** pytest (41 tests covering auth, parsing, matching, API integration)
+- **Testing:** pytest (auth, parsing, matching, ranking quality, assistant tool calls, API integration)
 
 ---
 
@@ -87,6 +87,26 @@ cd backend
 
 ---
 
+The tests use their own temporary database, ignore your `.env`, and never call a real LLM.
+
+### 4. Measure ranking quality
+```bash
+cd backend
+.venv\Scripts\python.exe -m evaluation.ranking_eval
+```
+Current result on 16 synthetic, hand-labelled candidates and the 10 sample jobs:
+
+| Ranker | hit@1 | recall@3 | MRR |
+|---|---|---|---|
+| Weighted engine | 0.94 | 0.94 | 0.95 |
+| Plain TF-IDF baseline | 1.00 | 0.97 | 1.00 |
+
+The set is small and its resumes share many keywords with the jobs, which favours TF-IDF.
+It is a regression check, not proof of real-world accuracy. The weighted engine's advantage
+today is explainability, not a better score on this set.
+
+---
+
 ## Docker (PostgreSQL + API)
 
 ```bash
@@ -121,22 +141,23 @@ AI-Job-Matching-Agent/
 │   └── src/
 │       ├── components/  # Reusable UI (StatCard, ScoreBadge)
 │       ├── layouts/     # Dashboard shell (sidebar + topbar)
-│       ├── pages/       # 15 route pages
+│       ├── pages/       # 17 route pages
 │       ├── context/     # AuthContext (JWT state)
 │       └── services/    # Axios API client
 ├── backend/
 │   ├── app/
 │   │   ├── api/routes/  # 12 REST modules under /api
 │   │   ├── core/        # config, security (JWT/bcrypt), deps (RBAC)
-│   │   ├── models/      # 16 SQLAlchemy tables
+│   │   ├── models/      # 17 SQLAlchemy tables
 │   │   ├── schemas/     # Pydantic validation
 │   │   ├── services/    # job + matching business logic
 │   │   ├── ai/          # parser, taxonomy, matcher, LLM wrapper
-│   │   ├── agents/      # 6 AI agents + orchestrator
+│   │   ├── agents/      # assistant (tool calling), 6 modules, orchestrator
 │   │   └── database/    # session, seed script
-│   └── tests/           # 41 pytest tests
+│   ├── evaluation/      # ranking quality check
+│   └── tests/           # pytest suite
 ├── ml/
-│   └── data/skills_taxonomy.json   # 87-skill shared taxonomy
+│   └── data/            # 82-skill taxonomy, ranking evaluation cases
 ├── docs/ARCHITECTURE.md
 ├── docker-compose.yml
 └── .env.example
@@ -176,8 +197,10 @@ LLM_API_KEY=sk-...
 LLM_BASE_URL=https://api.openai.com/v1     # or OpenRouter/Groq/Ollama
 LLM_MODEL=gpt-4o-mini
 ```
-All AI features automatically switch from labeled demo mode to real generation,
-with automatic fallback to demo mode if the API is unreachable.
+The career assistant needs a model that supports **tool calling**. Career guidance and resume
+suggestions work with any chat model. Short rate limits are retried for up to
+30 seconds. If a call still fails, the reason is written to the server log
+and the app answers in labeled demo mode.
 
 ## License
 

@@ -1,6 +1,7 @@
 """Matching service: assembles candidate context and persists match results."""
 from __future__ import annotations
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.orchestrator import get_orchestrator
@@ -78,25 +79,44 @@ def get_resume_text(db: Session, user_id: int, resume_id: int | None = None) -> 
     return (resume.parsed_text or "") if resume else ""
 
 
+def _save_match(db: Session, user_id: int, resume_id: int | None, result: dict,
+                job_id: int) -> JobMatch:
+    """Store the latest result, keeping exactly one row per user/job.
+
+    Re-running an analysis updates the existing row.  Extra rows left by
+    older versions (which inserted on every run) are removed here.
+    """
+    rows = (
+        db.query(JobMatch)
+        .filter(JobMatch.user_id == user_id, JobMatch.job_id == job_id)
+        .order_by(JobMatch.id.desc())
+        .all()
+    )
+    if rows:
+        row = rows[0]
+        for stale in rows[1:]:
+            db.delete(stale)
+        row.created_at = func.now()
+    else:
+        row = JobMatch(user_id=user_id, job_id=job_id)
+        db.add(row)
+
+    row.resume_id = resume_id
+    for field in (
+        "overall_score", "component_scores", "matched_skills", "partial_skills",
+        "missing_skills", "explanation", "recommendations",
+    ):
+        setattr(row, field, result[field])
+    return row
+
+
 def run_match(db: Session, user: User, job: Job, resume_id: int | None = None) -> dict:
     """Match user against a single job and persist the JobMatch row."""
     resume_text = get_resume_text(db, user.id, resume_id)
     candidate = build_candidate_dict(db, user)
     result = get_orchestrator().match_job(resume_text, candidate, job_to_dict(job))
 
-    match_row = JobMatch(
-        user_id=user.id,
-        job_id=job.id,
-        resume_id=resume_id,
-        overall_score=result["overall_score"],
-        component_scores=result["component_scores"],
-        matched_skills=result["matched_skills"],
-        partial_skills=result["partial_skills"],
-        missing_skills=result["missing_skills"],
-        explanation=result["explanation"],
-        recommendations=result["recommendations"],
-    )
-    db.add(match_row)
+    match_row = _save_match(db, user.id, resume_id, result, job.id)
     db.commit()
     result["match_id"] = match_row.id
     return result
@@ -117,22 +137,7 @@ def rank_all_jobs(db: Session, user: User, resume_id: int | None = None,
     results = get_orchestrator().rank_jobs(resume_text, candidate, job_dicts, top_n)
 
     if persist and results:
-        job_lookup = {j.id: j for j in jobs}
         for r in results:
-            job = job_lookup.get(r.get("job_id"))
-            if not job:
-                continue
-            db.add(JobMatch(
-                user_id=user.id,
-                job_id=job.id,
-                resume_id=resume_id,
-                overall_score=r["overall_score"],
-                component_scores=r["component_scores"],
-                matched_skills=r["matched_skills"],
-                partial_skills=r["partial_skills"],
-                missing_skills=r["missing_skills"],
-                explanation=r["explanation"],
-                recommendations=r["recommendations"],
-            ))
+            _save_match(db, user.id, resume_id, r, r["job_id"])
         db.commit()
     return results
