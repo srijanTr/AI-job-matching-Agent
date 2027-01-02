@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.router import api_router
@@ -58,3 +59,19 @@ def health():
         "llm_mode": "enabled" if settings.llm_enabled else "demo",
         "database": settings.database_url.split("://")[0],
     }
+
+
+# The Docker image puts the built React app here, so one service serves both.
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
+if STATIC_DIR.is_dir():
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        """Serve built frontend files; other paths get index.html for React Router."""
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        file = (STATIC_DIR / path).resolve()
+        if file.is_file() and file.is_relative_to(STATIC_DIR):
+            return FileResponse(file)
+        return FileResponse(STATIC_DIR / "index.html")
