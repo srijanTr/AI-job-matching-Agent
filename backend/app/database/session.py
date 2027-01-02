@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import create_engine, delete, event, func, inspect, select, true
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
@@ -19,6 +20,10 @@ def _make_engine():
     url = settings.database_url
     if url.startswith("sqlite"):
         return create_engine(url, connect_args={"check_same_thread": False}, echo=False)
+    if settings.on_vercel:
+        # Instances freeze between requests, so pooled connections go stale and
+        # pile up. Use the provider's pooled connection string instead.
+        return create_engine(url, poolclass=NullPool, echo=False)
     return create_engine(url, pool_pre_ping=True, echo=False)
 
 
@@ -47,7 +52,7 @@ def get_db():
 
 def init_db() -> None:
     """Create all tables.  Alembic migrations are the production path."""
-    from app.models import user, resume, job, tracker, ai, system  # noqa: F401
+    from app.models import auth, user, resume, job, tracker, ai, system  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
     for table in (job.JobMatch.__table__, system.Notification.__table__):

@@ -5,13 +5,13 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deps import get_current_user
 from app.database.session import get_db
-from app.models.user import User, UserProfile
+from app.models.user import User, UserPicture, UserProfile
 from app.schemas.user import ProfileOut, ProfileUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -115,20 +115,11 @@ async def upload_profile_picture(
     if not _is_image(content):
         raise HTTPException(status_code=415, detail="This file is not a JPG, PNG or WEBP image.")
 
-    profile_dir = settings.upload_dir / "profiles"
-    profile_dir.mkdir(parents=True, exist_ok=True)
-    stored = profile_dir / f"user{current_user.id}_{uuid.uuid4().hex}{suffix}"
-
-    stored.write_bytes(content)
-
+    media_type = {".png": "image/png", ".webp": "image/webp"}.get(suffix, "image/jpeg")
+    db.merge(UserPicture(user_id=current_user.id, media_type=media_type, content=content))
     user = db.get(User, current_user.id)
-    old_picture = user.profile_picture
-    user.profile_picture = str(stored)
+    user.profile_picture = "db"  # marker: the bytes live in user_pictures
     db.commit()
-
-    # Remove the previous picture only after the new one is safely stored.
-    if old_picture and old_picture != str(stored):
-        Path(old_picture).unlink(missing_ok=True)
     return {"message": "Profile picture updated.", "has_picture": True}
 
 
@@ -138,10 +129,10 @@ def get_profile_picture(
     db: Session = Depends(get_db),
 ):
     """Serve the user's profile picture (authenticated - never public)."""
-    user = db.get(User, current_user.id)
-    if not user.profile_picture or not Path(user.profile_picture).exists():
+    picture = db.get(UserPicture, current_user.id)
+    if picture is None:
         raise HTTPException(status_code=404, detail="No profile picture set.")
-    return FileResponse(user.profile_picture)
+    return Response(content=picture.content, media_type=picture.media_type)
 
 
 @router.delete("/profile-picture")
@@ -150,10 +141,11 @@ def delete_profile_picture(
     db: Session = Depends(get_db),
 ):
     user = db.get(User, current_user.id)
-    if user.profile_picture:
-        Path(user.profile_picture).unlink(missing_ok=True)
-        user.profile_picture = None
-        db.commit()
+    picture = db.get(UserPicture, current_user.id)
+    if picture is not None:
+        db.delete(picture)
+    user.profile_picture = None
+    db.commit()
     return {"message": "Profile picture removed.", "has_picture": False}
 
 
@@ -164,7 +156,7 @@ def delete_account(
 ):
     """Delete the user's account and all associated data (cascade)."""
     user = db.get(User, current_user.id)
-    files = [resume.stored_path for resume in user.resumes] + [user.profile_picture]
+    files = [resume.stored_path for resume in user.resumes]
     db.delete(user)  # relationships cascade to profile, resumes, matches, etc.
     db.commit()
     for path in filter(None, files):

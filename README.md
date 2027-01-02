@@ -56,7 +56,7 @@ python -m venv .venv
 # Linux/Mac:
 source .venv/bin/activate
 
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # Create .env from the example (from project root)
 copy ..\.env.example .env    # Windows
@@ -120,6 +120,16 @@ docker compose up --build
 
 ---
 
+## Deploy to Vercel
+
+1. Import this repository in Vercel (the settings come from `vercel.json`).
+2. Storage tab: add a **Neon** Postgres database; it sets `DATABASE_URL`.
+3. Environment variables: `SECRET_KEY` (32+ random characters), `ADMIN_EMAIL`,
+   `ADMIN_PASSWORD`, `LLM_API_KEY`, and the `SMTP_*` values for password reset.
+4. Redeploy. Check `/api/health`.
+
+The web app and API share one domain, so no CORS setting is needed.
+
 ## Environment Configuration
 
 Copy `.env.example` to `.env` and adjust:
@@ -131,7 +141,8 @@ Copy `.env.example` to `.env` and adjust:
 | `LLM_API_KEY` | Enables real generative AI (any OpenAI-compatible endpoint) | empty → demo mode |
 | `LLM_BASE_URL` / `LLM_MODEL` | Endpoint + model | OpenAI / gpt-4o-mini |
 | `ENABLE_SENTENCE_TRANSFORMERS` | Semantic embeddings (heavy install) | false |
-| `MAX_UPLOAD_MB` | Resume upload cap | 10 |
+| `MAX_UPLOAD_MB` | Resume upload cap | 4 |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_FROM` | Emails password-reset tokens | empty |
 | `UPLOAD_DIR` | Folder for uploaded resumes and pictures | `backend/storage/uploads` |
 
 ---

@@ -29,10 +29,14 @@ class Settings:
     """Central, environment-driven settings object."""
 
     def __init__(self) -> None:
-        self.env: str = os.getenv("ENV", "development")
+        # Vercel sets VERCEL=1. Anything hosted there is treated as production.
+        self.on_vercel: bool = bool(os.getenv("VERCEL"))
+        self.env: str = "production" if self.on_vercel else os.getenv("ENV", "development")
         self.secret_key: str = os.getenv("SECRET_KEY", "").strip() or DEV_SECRET_KEY
         if self.env == "production" and self.secret_key == DEV_SECRET_KEY:
             raise RuntimeError("Set SECRET_KEY to a long random string in production.")
+        if self.env == "production" and len(self.secret_key) < 32:
+            raise RuntimeError("SECRET_KEY must be at least 32 characters in production.")
         self.jwt_algorithm: str = "HS256"
         self.access_token_expire_minutes: int = int(
             os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440")
@@ -48,24 +52,37 @@ class Settings:
         for prefix in ("postgres://", "postgresql://"):
             if self.database_url.startswith(prefix):
                 self.database_url = "postgresql+psycopg2://" + self.database_url[len(prefix):]
+        if self.on_vercel and self.database_url.startswith("sqlite"):
+            raise RuntimeError("Set DATABASE_URL to a Postgres database; SQLite is lost on Vercel.")
 
         self.cors_origins: list[str] = [
             o.strip()
             for o in os.getenv(
-                "CORS_ORIGINS", "http://localhost:5173,http://localhost:4173"
+                "CORS_ORIGINS",
+                "" if self.env == "production" else "http://localhost:5173,http://localhost:4173",
             ).split(",")
             if o.strip()
         ]
 
-        self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+        # Vercel rejects request bodies over 4.5 MB.
+        self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "4"))
         self.allowed_resume_extensions: tuple[str, ...] = tuple(
             e.strip().lower()
             for e in os.getenv("ALLOWED_RESUME_EXTENSIONS", ".pdf,.docx").split(",")
             if e.strip()
         )
         self.upload_dir: Path = Path(
-            os.getenv("UPLOAD_DIR") or PROJECT_ROOT / "backend" / "storage" / "uploads"
+            os.getenv("UPLOAD_DIR")
+            # Only /tmp is writable on Vercel.
+            or ("/tmp/uploads" if self.on_vercel else PROJECT_ROOT / "backend" / "storage" / "uploads")
         )
+
+        # Outgoing email (password reset). Empty host => no email is sent.
+        self.smtp_host: str = os.getenv("SMTP_HOST", "").strip()
+        self.smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+        self.smtp_user: str = os.getenv("SMTP_USER", "").strip()
+        self.smtp_password: str = os.getenv("SMTP_PASSWORD", "").strip()
+        self.email_from: str = os.getenv("EMAIL_FROM", "").strip() or self.smtp_user
 
         # Generative AI (optional).  Empty key => labeled demo/fallback mode.
         self.llm_api_key: str = os.getenv("LLM_API_KEY", "").strip()

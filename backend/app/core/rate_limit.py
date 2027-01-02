@@ -10,6 +10,8 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request, status
 
+from app.core.config import settings
+
 
 class RateLimiter:
     def __init__(self, max_calls: int, window_seconds: int):
@@ -36,6 +38,9 @@ auth_limiter = RateLimiter(max_calls=20, window_seconds=300)
 def enforce_auth_rate_limit(request: Request) -> None:
     """FastAPI dependency: 429 when an IP exceeds the auth rate limit."""
     client = request.client.host if request.client else "unknown"
+    if settings.on_vercel:
+        # Behind Vercel's proxy; it overwrites this header, so it can be trusted.
+        client = request.headers.get("x-forwarded-for", client).split(",")[0].strip()
     if not auth_limiter.check(f"auth:{client}"):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

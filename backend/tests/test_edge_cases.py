@@ -242,12 +242,30 @@ def test_reset_token_expires_and_is_never_shown_in_production(client, new_user, 
 
     new_user()
     body = {"email": client.last_email}
-    monkeypatch.setattr(auth, "RESET_TOKEN_SECONDS", -1)
+    monkeypatch.setattr(auth, "RESET_TOKEN_MINUTES", -1)
     token = client.post("/api/auth/forgot-password", json=body).json()["message"].split("Token: ")[-1]
     late = client.post("/api/auth/reset-password", json={**body, "reset_token": token, "new_password": "Newpass12"})
     assert late.status_code == 400
     monkeypatch.setattr(settings, "env", "production")
     assert "Token" not in client.post("/api/auth/forgot-password", json=body).json()["message"]
+
+
+def test_production_emails_the_reset_token(client, new_user, monkeypatch):
+    from app.api.routes import auth
+    from app.core.config import settings
+
+    new_user()
+    email, sent = client.last_email, []
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(auth, "email_enabled", lambda: True)
+    monkeypatch.setattr(auth, "send_email", lambda to, subject, body: sent.append((to, body)))
+    reply = client.post("/api/auth/forgot-password", json={"email": email}).json()["message"]
+    (to, body), = sent
+    token = body.split("\n\n")[1]
+    assert to == email and token not in reply
+    done = client.post("/api/auth/reset-password",
+                       json={"email": email, "reset_token": token, "new_password": "Newpass12"})
+    assert done.status_code == 200
 
 
 def test_damaged_files_are_refused(client, user):

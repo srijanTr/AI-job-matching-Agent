@@ -88,6 +88,10 @@ async def upload_resume(
             detail="Extracted text is too short - the file may be empty or a scanned image.",
         )
 
+    # Vercel's disk is temporary and only the extracted text is used later.
+    if settings.on_vercel:
+        stored.unlink(missing_ok=True)
+
     analysis = get_orchestrator().analyze_resume(text)
 
     resume = Resume(

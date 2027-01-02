@@ -42,6 +42,15 @@ app.add_middleware(
 app.include_router(api_router)
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
 @app.exception_handler(SQLAlchemyError)
 async def database_error_handler(_request: Request, _exc: Exception):
     """Never leak database internals to clients."""

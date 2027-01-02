@@ -88,7 +88,7 @@ export default function ResumeAnalyzer() {
                  upload(e.target.files[0]);
                  e.target.value = ''; // so the same file can be chosen again
                }} />
-        <p className="mt-2 text-xs text-slate-400">PDF or DOCX, max 10 MB</p>
+        <p className="mt-2 text-xs text-slate-400">PDF or DOCX, max 4 MB</p>
       </div>
 
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}

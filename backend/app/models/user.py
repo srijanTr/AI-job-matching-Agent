@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    Boolean, ForeignKey, Integer, String, Text, JSON, func,
+    Boolean, ForeignKey, Integer, LargeBinary, String, Text, JSON, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -71,3 +71,15 @@ class UserProfile(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="profile")  # type: ignore[name-defined]
+
+
+class UserPicture(Base):
+    """Profile picture bytes, kept in the database so any server can serve them."""
+
+    __tablename__ = "user_pictures"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    media_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

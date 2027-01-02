@@ -4,8 +4,7 @@ import { KeyRound } from 'lucide-react';
 import api, { errorMessage } from '../services/api';
 
 export default function PasswordReset({ email = '', title = 'Change password' }) {
-  // Password reset (demo flow: backend returns the token because no email
-  // service is configured).
+  // Password reset: the backend emails a short-lived token.
   const [resetEmail, setResetEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -61,8 +60,7 @@ export default function PasswordReset({ email = '', title = 'Change password' })
         <KeyRound size={17} className="text-brand-600" /> {title}
       </h2>
       <p className="text-sm text-slate-500">
-        Request a reset token, then set a new password. In demo mode the token is
-        shown in the confirmation message instead of being emailed.
+        Request a reset token, check your email for it, then set a new password.
       </p>
       {resetError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{resetError}</p>}
       {resetStatus && <p className="break-words rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{resetStatus}</p>}
