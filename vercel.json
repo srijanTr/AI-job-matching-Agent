@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "buildCommand": "cd frontend && npm ci && npm run build && rm -rf ../backend/static && cp -r dist ../backend/static",
+  "functions": {
+    "index.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{frontend/**,backend/tests/**}"
+    }
+  }
+}

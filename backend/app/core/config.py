@@ -43,6 +43,11 @@ class Settings:
         self.database_url: str = os.getenv(
             "DATABASE_URL", "sqlite:///./jobagent.db"
         )
+        # Hosted Postgres gives postgres:// or postgresql:// URLs; name the
+        # installed driver, since SQLAlchemy 2.1 would otherwise pick psycopg 3.
+        for prefix in ("postgres://", "postgresql://"):
+            if self.database_url.startswith(prefix):
+                self.database_url = "postgresql+psycopg2://" + self.database_url[len(prefix):]
 
         self.cors_origins: list[str] = [
             o.strip()
